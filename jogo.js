@@ -861,17 +861,38 @@
     n.innerHTML = `<button type="button" data-ca="caixa" aria-label="Caixa" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/></svg><small>Caixa</small><b class="dot num" hidden></b></button>`
       + `<button type="button" data-ca="prat" aria-label="Prateleiras" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/><rect x="5" y="7" width="4" height="5" rx="1"/><rect x="11" y="8" width="3.5" height="4" rx="1"/><rect x="7" y="14" width="4" height="5" rx="1"/><rect x="14" y="14.5" width="4" height="4.5" rx="1"/></svg><small>Prateleiras</small><b class="dot num" hidden></b></button>`;
     document.body.append(n);
-    n.onclick = ev => { const b = ev.target.closest('[data-ca]'); if (b) { celAba = celAba === b.dataset.ca ? null : b.dataset.ca; celFolha(); } };
+    n.onclick = ev => { const b = ev.target.closest('[data-ca]'); if (!b) return;
+      // (Gustavo 11/12) o caixa só abre com freguês; sem ninguém, só um aviso curto
+      if (b.dataset.ca === 'caixa' && !caixaDe && celAba !== 'caixa') return celToast('Ninguém no caixa agora');
+      celAba = celAba === b.dataset.ca ? null : b.dataset.ca; celFolha(); };
     return n;
   })();
   // arrastar a folha para baixo (pela borda de cima) recolhe; tocar na alcinha também
+  // (Gustavo 11/12) a folha acompanha o dedo: pegar pela alcinha/borda de cima e puxar para baixo recolhe; soltar antes volta
   const celArrasta = alvo => {
-    let y0 = null;
-    alvo.addEventListener('pointerdown', ev => { if (!CEL.on() || !celAba) return; const r = alvo.getBoundingClientRect(); if (ev.clientY - r.top < 44) y0 = ev.clientY; });
-    alvo.addEventListener('pointerup', ev => { if (y0 == null) return; const dy = ev.clientY - y0; y0 = null; if (dy > 36 || Math.abs(dy) < 6 && ev.target === alvo) { celAba = null; celFolha(); } });
-    alvo.addEventListener('pointercancel', () => { y0 = null; });
+    let y0 = null, dy = 0, ini = 0;
+    const borda = y => y - alvo.getBoundingClientRect().top < 56;
+    const comeca = y => { if (!CEL.on() || !celAba || !borda(y)) return false; y0 = y; dy = 0; ini = performance.now(); alvo.style.transition = 'none'; return true; };
+    const move = y => { if (y0 == null) return; dy = Math.max(0, y - y0); alvo.style.transform = `translateY(${dy}px)`; };
+    const fim = () => { if (y0 == null) return; y0 = null; const rapido = dy > 24 && performance.now() - ini < 250;
+      alvo.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1)';
+      if (dy > Math.min(90, alvo.offsetHeight * 0.25) || rapido || dy < 6) { alvo.style.transform = `translateY(${alvo.offsetHeight}px)`; setTimeout(() => { alvo.style.transform = alvo.style.transition = ''; celAba = null; celFolha(); }, 200); }
+      else { alvo.style.transform = ''; setTimeout(() => { alvo.style.transition = ''; }, 230); } };
+    alvo.addEventListener('touchstart', ev => { if (ev.touches.length === 1) comeca(ev.touches[0].clientY); }, { passive: true });
+    alvo.addEventListener('touchmove', ev => { if (y0 == null) return; ev.preventDefault(); move(ev.touches[0].clientY); }, { passive: false });
+    alvo.addEventListener('touchend', fim); alvo.addEventListener('touchcancel', fim);
+    alvo.addEventListener('mousedown', ev => { if (!comeca(ev.clientY)) return; const mm = e => move(e.clientY), mu = () => { removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); fim(); }; addEventListener('mousemove', mm); addEventListener('mouseup', mu); });
   };
   const acabando = () => S ? naLoja().filter(k => (S.prat[k] || 0) <= 1).length : 0;
+  // toast elegante no topo (celular): some sozinho; tocar faz a ação
+  let celToastT = 0, celAcabUlt = 0;
+  function celToast(txt, acao) {
+    let t = $('.cel-toast'); if (!t) { t = el('button', 'cel-toast'); t.type = 'button'; document.body.append(t); }
+    t.textContent = ''; t.append(el('span', null, txt)); if (acao) t.append(el('b', null, 'Repor ›'));
+    t.onclick = () => { t.classList.remove('on'); if (acao) acao(); };
+    t.classList.toggle('acao', !!acao); t.classList.remove('on'); void t.offsetWidth; t.classList.add('on');
+    clearTimeout(celToastT); celToastT = setTimeout(() => t.classList.remove('on'), acao ? 4500 : 2200);
+  }
   function celFolha() {
     celPend = 0; const R = document.documentElement;
     if (!CEL.on()) { R.style.removeProperty('--folha'); celAbas.hidden = true; R.classList.remove('cel-exp', 'cel-prat', 'cel-cx'); return; }
@@ -881,6 +902,10 @@
     // freguês chegou no caixa = a gaveta do caixa abre sozinha; foi embora = ela recolhe
     if (caixaDe !== celUlt) { if (caixaDe) { celAba = 'caixa'; if (aberto) { aberto = null; ultimaFaixa = ''; desenhaFaixa(); } } else if (celAba === 'caixa') celAba = null; }
     celUlt = caixaDe;
+    if (celAba === 'caixa' && !caixaDe) celAba = null;
+    { const ks = S ? naLoja().filter(k => (S.prat[k] || 0) <= 1) : [];
+      if (ks.length > celAcabUlt && celAba !== 'prat') celToast(`${PROD[ks[ks.length - 1]].nome} acabando`, () => { celAba = 'prat'; celFolha(); });
+      celAcabUlt = ks.length; }
     R.classList.toggle('cel-prat', celAba === 'prat'); R.classList.toggle('cel-cxab', celAba === 'caixa'); R.classList.toggle('cel-fecha', !celAba); R.classList.toggle('cel-cx', !!caixaDe);
     celAbas.querySelectorAll('[data-ca]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ca === celAba));
     const n = acabando(), [dc, dp] = celAbas.querySelectorAll('.dot');
@@ -1495,12 +1520,17 @@
     filaRec.push([quem, txt]); if (filaRec.length > 3) filaRec.shift();   // recado velho perde a vez
     if (!recAtivo) proxRecado();
   }
+  // celular: só o essencial (até o primeiro ponto ou dois-pontos, no máximo ~70 letras)
+  function curto(t) { t = String(t); let c = (t.match(/^.*?[.!?:](?=\s|$)/) || [t])[0].replace(/:$/, '');
+    if (c.length > 72) { c = c.slice(0, 70); c = c.slice(0, c.lastIndexOf(' ')) + '…'; } return c; }
   function proxRecado() {
     const r = $('#recado');
     if (!filaRec.length) { recAtivo = false; return; }
     if (moEntrando || decidindo) { recAtivo = true; clearTimeout(recadoT); recadoT = setTimeout(proxRecado, 500); return; }
-    const [quem, txt] = filaRec.shift(); recAtivo = true;
-    r.textContent = ''; r.dataset.txt = txt; r.append(el('b', null, quem), el('span', null, txt)); r.hidden = false; r.classList.remove('entra'); void r.offsetWidth; r.classList.add('entra');
+    const [quem, txt0] = filaRec.shift(); recAtivo = true;
+    // celular (Gustavo 11/12): recado curto, só a primeira frase
+    const txt = CEL.on() ? curto(txt0) : txt0;
+    r.textContent = ''; r.dataset.txt = txt0; r.append(el('b', null, quem), el('span', null, txt)); r.hidden = false; r.classList.remove('entra'); void r.offsetWidth; r.classList.add('entra');
     if (filaRec.length) r.append(el('small', 'rec-mais', `+${filaRec.length}`));
     clearTimeout(recadoT); recadoT = setTimeout(someRecado, CEL.on() ? 3800 : filaRec.length ? 5000 : 7000);
   }
