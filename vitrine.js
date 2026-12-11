@@ -401,10 +401,27 @@ const VIT = (() => {
     for (let y = 12; y <= 28; y++) { const z = 23 - Math.round(Math.sin((y - 12) / 16 * Math.PI) * 3); g.set(20, y, z, y % 2 ? '#e8453c' : '#f2c230'); g.set(21, y, z, y % 2 ? '#f2c230' : '#3a8fd8'); }
     for (let z = 3; z <= 16; z++) { g.set(6, 20, z, '#8a5530'); g.set(6, 24, z, '#8a5530'); if (z % 3 === 0) g.box(6, 21, z, 6, 23, z, '#a86a3c'); }
   };
+  // o cofrinho de barro da semana: porquinho rosa pintado de florzinha, com a moeda caindo na fenda
+  M.porquinho = g => {
+    const corpo = (x, y, z) => {
+      const h = hsh(x, y, z), fl = hsh(Math.floor(x / 3), Math.floor(y / 3), Math.floor(z / 3));
+      if (fl > 0.93 && z > 12) return h < 0.5 ? '#fff6f0' : '#f2c230';   // florzinha pintada
+      return z < 8 ? '#e0849f' : h < 0.12 ? '#ec98b0' : '#f4abc0';
+    };
+    g.ell(19, 20, 14, 13, 10, 9.5, corpo);
+    g.ell(10, 20, 15, 4.5, 7.5, 7, corpo);   // anca
+    for (let z = 9; z <= 19; z++) for (let y = 15; y <= 25; y++) for (let x = 30; x <= 33; x++) { const d = Math.hypot(y - 20, z - 14); if (d <= 4.4) g.set(x, y, z, x === 33 ? (Math.hypot(y - 18.5, z - 14) < 1 || Math.hypot(y - 21.5, z - 14) < 1 ? '#8a3a52' : '#f7c1d0') : '#f2b0c4'); }
+    for (const [x, y] of [[12, 14], [12, 26], [25, 14], [25, 26]]) g.cil(x, y, 0, 5, 2.6, (xx, yy, z) => z === 0 ? '#c86a86' : '#ee9fb6');
+    for (const y of [13, 27]) { g.box(25, y - 1, 21, 27, y + 1, 23, '#ec98b0'); g.set(26, y, 24, '#e0849f'); g.set(27, y, 24, '#ec98b0'); }   // orelhas
+    for (const y of [16, 24]) { g.box(29, y, 17, 29, y, 18, '#10302b'); g.set(30, y, 18, '#fff'); }   // olhos
+    g.box(15, 19, 22, 22, 21, 23, '#5a2a3a');   // fenda
+    for (let t = 0; t < 10; t++) g.set(6 - Math.sin(t * 0.9) * 1.5, 20 + Math.cos(t * 0.9) * 1.5, 14 + t * 0.4, '#ec98b0');   // rabinho
+    g.solido((x, y, z) => { const d = Math.hypot(x - 18.5, z - 29); return d <= 4.6 && y >= 19 && y <= 21 ? (d > 3.6 ? '#c9a020' : y === 19 && hsh(x, z, 1) < 0.3 ? '#ffe27a' : '#f2c230') : null; }, 13, 18, 24, 24, 22, 34);   // moeda
+  };
   const QUAL = {
     freezer: 'picole', geladeira2: 'refri', gondola: 'pacotes', cafeteira: 'cafe', cuscuzeira: 'cuscuz', sanduicheira: 'misto', estufa: 'coxinha', casa: 'casa',
     guardasol: 'guardasol', tapioqueira: 'tapioca', panela: 'milho', fogareiro: 'feijao', churrasqueira: 'espeto',
-    'ponto:bodega': 'lojaBodega', 'ponto:barraca': 'lojaBarraca', andar: 'andar', maquininha: 'maquininha', registradora: 'registradora', radio: 'radio', pintura: 'tinta', plantas: 'planta', formica: 'balcao', letreiro: 'letreiro'
+    'ponto:bodega': 'lojaBodega', 'ponto:barraca': 'lojaBarraca', andar: 'andar', maquininha: 'maquininha', registradora: 'registradora', radio: 'radio', pintura: 'tinta', plantas: 'planta', formica: 'balcao', letreiro: 'letreiro', porquinho: 'porquinho'
   };
   const qual = (id, neg) => id === 'andar' ? (neg === 'barraca' ? 'terraco' : 'andar') : id === 'deck' ? 'deck' : id === 'ventilador' ? (neg === 'barraca' ? 'toldo' : 'ventilador') : id === 'cadeiras' ? (neg === 'barraca' ? 'banquinho' : 'cadeira') : QUAL[id];
 

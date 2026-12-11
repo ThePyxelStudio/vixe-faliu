@@ -2191,6 +2191,173 @@ body:not(.com-vit) .ct-fig,body:not(.com-vit) .pen-fig{display:none}
 #painel .amb-t{margin:8px 0 0;font:800 12px Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#6a6458}
 .amb-corpo .am-prox>div,.amb-corpo .am-passo{box-shadow:inset 0 0 0 2px #10302b14}
 .amb-corpo .am-passo{background:#fbf7ee}
+
+/* ===== v74: ajustes do teste de usuário ===== */
+#somFlut{display:none;position:fixed;left:14px;bottom:14px;z-index:70;width:48px;height:48px}
+body.com-escolha #somFlut{display:grid;place-items:center}
+#somFlut svg{width:22px;height:22px;fill:currentColor}#somFlut .corta{stroke:currentColor;stroke-width:2.4;stroke-linecap:round;display:none}#somFlut.off .corta{display:block}#somFlut.off{opacity:.75}
+/* botões do pé centralizados e juntos */
+#escolha .et-pe{justify-content:center!important;gap:16px}#escolha .et-pe .et-go,#escolha .et-pe .et-rapido{margin-left:0!important}
+.nt-pe{justify-content:center!important}.nt-pe>span:empty{display:none}
+/* folheto: o número e a raridade não se atropelam mais (o .fo-n das fofocas vazava aqui) */
+.folheto .fo-n{display:flex!important;justify-content:space-between!important;align-items:baseline;width:auto!important;height:auto;min-width:0;padding:0 0 4px!important;border-radius:0;background:none;color:inherit;font:700 10px/1.2 Figtree,sans-serif!important;letter-spacing:.12em;text-transform:uppercase;border-bottom:1.5px solid #1d1a17}
+/* atacado: tirar da loja visível; por que só cabe X */
+.dp-tira{justify-self:start;align-self:start;width:max-content;display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 14px;min-height:36px;background:#fff;color:#b3261e;border:2px solid #b3261e;border-radius:999px!important;font:800 14px Figtree,sans-serif;cursor:pointer;box-shadow:none}
+.dp-tira:hover{background:#fde3e3}.dp-tira svg{width:18px;height:18px}
+.dp-por{margin:-2px 0 4px;font:500 13px/1.4 Figtree,sans-serif;color:#5b4a30;max-width:62ch}.dp-por b{color:#10302b}
+/* caixa: sequência de trocos certos fora do visor */
+#caixa .seq{display:flex;align-items:center;gap:10px;background:#f2c230;color:#10302b;border:3px solid #10302b;border-radius:10px;padding:6px 12px;font:600 13px/1.25 Figtree,sans-serif}
+#caixa .seq>b{font:900 26px/1 Figtree,sans-serif}#caixa .seq span{display:grid}#caixa .seq span b{font-size:15px}#caixa .seq small{font-size:12.5px}
+#caixa .seq:not(:has(>b)){background:#fffaf0}
+/* contas do dia: respiro entre os blocos */
+.nd2-contas>*+*{margin-top:18px!important}.nd2-contas .nd-linha{margin-bottom:4px}.nd2-contas .nd-tres{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* mapa: o nome do lugar aparece por cima sem empurrar o pino (antes o pino pulava e o clique caía no mapa) */
+.pino-v span{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%)}
+.pino-v{cursor:pointer}.pino-v::after{content:"";position:absolute;inset:-8px}
+/* álbum: folhetos com a arte */
+.fl-fig .fig-im{background:var(--papel,#ece5d2);place-items:center;padding:4px}.fl-fig .fig-im img{image-rendering:pixelated;max-height:86px;max-width:92%;object-fit:contain}
+.fl-fig.falta .fig-im{display:grid;place-items:center}.fl-q{font:400 44px 'Alfa Slab One',Georgia,serif;color:#10302b33}
+.fl-fig figcaption small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* xilogravura de verdade nos folhetos e na falência */
+.fo-arte img{height:100%!important;width:100%!important;object-fit:contain;image-rendering:auto!important}
+.capa .xilo-img{width:100%;display:block;border:3px solid #1d1a17;background:#efe3c8;aspect-ratio:1}
+.fl-fig .fig-im img{image-rendering:auto!important;max-height:92px}
+
+/* ===== A. sem rolagem para baixo: conteúdo alto vira páginas com setas ===== */
+#painel.nt .nt-main{overflow:hidden}
+#painel.nt .nt-corpo{position:relative;flex:1 1 0;min-height:0;overflow:hidden;padding-bottom:0;align-content:start}
+.pg-fim{display:block;pointer-events:none}
+.pg-nav{display:flex;align-items:center;gap:10px;font:700 14px Figtree,sans-serif;color:#10302b}
+.pg-nav[hidden]{display:none}
+.pg-nav button{all:unset;box-sizing:border-box;cursor:pointer;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#fff;box-shadow:0 0 0 2px #10302b,0 3px 0 2px #10302b;font:800 24px/1 Figtree,sans-serif;color:#10302b}
+.pg-nav button:hover:not(:disabled){background:#fff3c4}
+.pg-nav button:disabled{opacity:.3;cursor:default}
+.pg-nav .pg-dots{display:flex;gap:6px}.pg-nav .pg-dots i{width:9px;height:9px;border-radius:50%;background:#10302b33}.pg-nav .pg-dots i.on{background:#10302b;width:22px;border-radius:5px}
+.nt-pe{gap:28px!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* linhas que andam para o lado (arrastar, rodinha ou setas): cards de melhoria, figurinhas, conselhos de Mainha */
+#painel.nt .nm-grade,#painel.nt .alb-figs,#painel.nt .sab ul{display:grid;grid-auto-flow:column;grid-template-columns:none!important;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:#10302b55 transparent;cursor:grab}
+#painel.nt .nm-grade{grid-auto-columns:270px;row-gap:0;padding:30px 4px 10px}
+#painel.nt .nm-grade>*{scroll-snap-align:start}
+#painel.nt .alb-figs{grid-auto-columns:112px;padding:4px 4px 10px}
+#painel.nt .album{grid-template-columns:minmax(0,1fr)}
+#painel.nt .sab ul{grid-auto-columns:250px;padding-bottom:8px}
+#painel.nt .pg-linha.arrastando{cursor:grabbing;scroll-snap-type:none}
+#painel.nt .nm-grade,#painel.nt .alb-figs,#painel.nt .sab ul{min-height:max-content;flex:none}#painel.nt .nt-corpo{grid-auto-rows:max-content}
+#painel.nt .alb-livro{grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));align-items:start}#painel.nt .alb-top,#painel.nt .fl-pg,#painel.nt .alb-pg.larga{grid-column:1/-1}#painel.nt .alb-figs{grid-auto-columns:100px}
+/* A. atacado cabe na tela: prateleira à esquerda, produto à direita (no celular volta a empilhar) */
+@media (min-width:1051px){
+.dp-top{padding:10px 22px;gap:8px 22px}.dp-placa{padding:6px 14px 8px}.dp-placa b{font-size:22px}.dp-jornal{font-size:13px}
+.dp-corpo{grid-template-columns:minmax(0,1fr) 290px;gap:22px;padding:16px 22px 18px}
+.dp-loja{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;row-gap:10px;align-content:start}
+.dp-loja>*{grid-column:1}.dp-loja>.dp-foco{grid-column:2;grid-row:1/span 6;align-self:start}
+.dp-corr{gap:10px}.dp-seta{width:42px;height:42px;font-size:24px}.dp-corr-t img{width:40px;height:40px}.dp-corr-t b{font-size:24px}
+.dp-tabs{margin-top:0}.dp-tabs button{width:38px;height:38px}.dp-tabs button img{width:26px;height:26px}
+.dp-por{margin:0;font-size:13px}
+.dp-estante{padding:10px 10px 2px}.dp-tab{gap:4px;padding:4px 2px 0}
+.dp-img{width:64px;height:64px}.dp-img img{width:58px;height:58px}.dp-nm{font-size:11.5px}.dp-pr{font-size:12.5px}
+.dp-foco{grid-template-columns:96px minmax(0,1fr);padding:16px 18px 18px;gap:12px 16px}.dp-fimg{width:96px;height:96px}.dp-fimg img{width:80px;height:80px}
+.dp-balcao{gap:10px}.dp-seu img{height:100px}.dp-bal{margin-bottom:24px;font-size:13px}
+.dp-cad{padding:10px 16px 12px 28px}
+}
+#painel>.cabe{min-height:100%;display:flex;flex-direction:column}#painel.nt>.cabe{display:contents}#painel>.cabe>.dp{flex:1}
+/* A. prateleiras rolam para o lado (linhas que cabem calculadas em encaixaBase) */
+@media (min-width:900px){
+  .base{overflow:hidden!important}
+  .fx-grade.lado{grid-auto-flow:column;grid-template-columns:none!important;grid-template-rows:repeat(var(--fl,2),auto);grid-auto-columns:calc(50% - 5px);row-gap:6px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding:0 2px 2px;scrollbar-width:thin;scrollbar-color:#10302b55 transparent}
+  .fx-grade.lado>.prod{scroll-snap-align:start}
+}
+.fx-grade.lado.mais,.pg-linha.mais{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 56px),transparent)}
+/* A. etapa do negócio cabe na tela: o resto vai para "Ver mais", que abre por cima do card (no celular volta a empilhar) */
+@media (min-width:901px){
+  .et-4 .es-tit{margin-bottom:14px}
+  .es-lado{position:relative}
+  .et-4 .es-hero{height:clamp(150px,24vh,240px)}
+  .et-4 .es-corpo{gap:10px;padding:12px 18px 16px}
+  .et-4 .es-corpo h2{font-size:clamp(24px,2.4vw,32px)}
+  .et-4 .es-clima{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .et-4 .ec{grid-template-columns:auto 1fr auto;grid-template-areas:"ic n v" "tr tr tr";gap:2px 6px}
+  .et-4 .ec-ic{grid-area:ic}.et-4 .ec-n{grid-area:n}.et-4 .ec b{grid-area:v}.et-4 .ec-tr{grid-area:tr}
+  .et-4 .es-tracos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .et-4 .es-tit{margin:0 0 10px!important;font-size:clamp(22px,2.4vw,32px)}
+  .et-4 .es-hero{height:clamp(130px,19vh,200px)}
+  .et-4 .es-nome p{margin:2px 0 0}
+  .et-4 .es-fora{max-height:94%;width:auto!important;object-fit:contain}
+  .et-4 .es-bloco{padding:8px 12px}
+  .et-4 .es-num b{font-size:26px}
+  .et-4 .es-nota{display:none}
+  .et-4 .es-tracos li{padding:6px 8px;display:flex;align-items:center;justify-content:center;gap:6px;text-align:left}
+  .et-4 .es-tracos li small{display:none}
+  .et-4 .es-tracos li b{font-size:12.5px;line-height:1.15}
+  .es-mais[open]{position:absolute;inset:0;z-index:5;background:var(--papel,#f3eee2);padding:18px 22px 64px;border:0;overflow:hidden}
+  .es-mais[open] .es-mais-in{column-count:2;column-gap:22px;height:100%}.es-mais-in>*{break-inside:avoid}.es-mais-in>h4{break-after:avoid}.es-mais-in>*+*{margin-top:10px}.es-mais-in .es-maq{display:grid!important;grid-template-columns:1fr 1fr;gap:2px 8px}.es-mais-in .es-maq span{padding:2px 0}.es-mais-in .es-curva{height:52px}.es-mais-in .es-bloco{padding:8px 12px}.es-mais-in .es-fala{font-size:15px}
+  .es-mais[open]>summary{position:absolute;left:18px;right:18px;bottom:12px;background:#fff;box-shadow:0 0 0 2px #10302b}
+  .es-mais[open]>*:not(summary){margin-top:0}
+}
+/* B. uma coisa por vez: decisão aberta escurece o resto e para o tempo */
+.mo-veu{position:absolute;inset:0;z-index:6;background:rgba(10,32,29,.45);animation:veu .25s ease-out both;pointer-events:auto}
+@keyframes veu{from{opacity:0}}
+.mo-pausa{justify-self:start;font:800 11px Figtree,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#7a5a10;background:#fff3c4;border-radius:999px;padding:3px 10px}
+body.decidindo #caixa,body.decidindo .base{filter:brightness(.6) saturate(.6);pointer-events:none;transition:filter .25s}
+body.decidindo .mo-sinal{z-index:8}
+#recado{cursor:pointer}#recado.entra{animation:recEntra .3s cubic-bezier(.2,1.4,.5,1)}@keyframes recEntra{from{transform:translateY(-8px);opacity:0}}
+#recado .rec-mais{margin-left:8px;font:800 11px Figtree,sans-serif;background:#f2c230;color:#10302b;border-radius:999px;padding:1px 7px}
+/* B. selo "Agora" */
+#agora{position:absolute;left:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px;max-width:min(420px,60%);background:#fffaf0;color:#10302b;border-radius:var(--r);padding:7px 12px 7px 8px;box-shadow:0 0 0 2px #10302b,3px 3px 0 2px #10302b;font:700 14px/1.2 Figtree,sans-serif;pointer-events:none}
+#agora small{font:800 10.5px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;background:#10302b;color:#ffd23a;border-radius:6px;padding:3px 7px;flex:none}
+#agora.quente small{background:#c8322b;color:#fff}
+#agora.muda{animation:agoraMuda .35s cubic-bezier(.2,1.5,.4,1)}@keyframes agoraMuda{from{transform:scale(.92)}}
+body.decidindo #agora{z-index:8}
+/* D. tinos em pares, com setas */
+.tinos-par{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:18px;width:min(1000px,100%);margin:0 auto}
+.t2-cards{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.t2-seta{width:56px;height:56px;min-height:0;padding:0;border-radius:50%!important;font:800 30px/1 Figtree,sans-serif;background:#fff;color:#10302b;box-shadow:0 0 0 2px #10302b,0 4px 0 2px #10302b}
+.t2-seta.prox:not(:disabled){background:#f2c230}.t2-seta:disabled{opacity:.3}
+.tino2{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:12px;align-content:start;background:#fffaf0;border-radius:18px;padding:0 0 18px;overflow:hidden;box-shadow:0 0 0 2px #10302b,5px 5px 0 2px #10302b;transition:transform .15s;color:#10302b;font-family:Figtree,sans-serif}
+.tino2:hover{transform:translateY(-3px)}.tino2:focus-visible{outline:3px solid #f2c230;outline-offset:4px}
+.tino2.on{box-shadow:0 0 0 2px #10302b,0 0 0 6px #f2c230,5px 5px 0 6px #10302b}
+.t2-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;background:var(--tc)}
+.t2-ic svg{width:72px;height:72px;padding:12px;border-radius:16px;background:#fff;fill:none;stroke:#10302b;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;box-shadow:0 0 0 2px #10302b}
+.t2-ic svg .f{fill:#10302b}
+.t2-num{display:grid;justify-items:end;text-align:right;background:#fffaf0;border-radius:12px;padding:8px 14px;max-width:60%}
+.t2-num b{font:800 34px/1 Figtree,sans-serif}.t2-num small{font:700 13px/1.2 Figtree,sans-serif;color:#4d5a5d}
+.t2-nome{font:700 30px/1.1 "Pixelify Sans",Figtree,sans-serif;padding:0 20px}
+.t2-l{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:0 20px;font:600 17px/1.35 Figtree,sans-serif}
+.t2-l small,.t2-ex small{display:block;font:800 11px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;margin-bottom:1px}
+.t2-l.bom{color:#1e6b40}.t2-l.ruim{color:#a3261e}.t2-l i{font-style:normal;font-size:16px;line-height:1.5}
+.t2-ex{margin:2px 20px 0;padding:10px 14px;background:#f3eee2;border-radius:12px;font:italic 500 15.5px/1.4 Figtree,sans-serif;color:#3a4a46}
+.t2-ex small{font-style:normal;color:#6a6458}
+.t2-sel{margin:2px 20px 0;text-align:center;font:800 15px Figtree,sans-serif;padding:10px;border-radius:var(--r);background:#fff;box-shadow:0 0 0 2px #10302b}
+.tino2.on .t2-sel{background:#1e7a4a;color:#fff;box-shadow:none}
+.t2-dots{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:16px}
+.t2-dots button{width:12px;height:12px;min-height:0;padding:0;border-radius:50%!important;background:#10302b33;box-shadow:none}
+.t2-dots button.on{width:30px;border-radius:999px!important;background:#10302b}.t2-dots button.tem:not(.on){background:#f2c230;box-shadow:0 0 0 2px #10302b}
+.t2-dots span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:700px){.tinos-par{grid-template-columns:40px minmax(0,1fr) 40px;gap:8px}.t2-cards{grid-template-columns:1fr}.t2-cards .tino2+.tino2{display:none}.t2-seta{width:40px;height:40px}}
+.et-3 .et-cab{margin-bottom:14px}.et-3 .et-frase{font-size:clamp(22px,2.4vw,32px);margin:4px 0}.et-3 .et-dica{margin:0}
+.tino2{gap:10px;padding-bottom:16px}.t2-top{padding:12px 16px}.t2-ic svg{width:60px;height:60px;padding:10px}.t2-nome{font-size:28px}
+/* C. tutorial com Painho */
+#tut{position:fixed;inset:0;z-index:60}
+.tut-luz{position:fixed;border-radius:16px;box-shadow:0 0 0 4px #f2c230,0 0 0 9999px rgba(10,32,29,.62);transition:all .35s cubic-bezier(.3,1.2,.5,1);pointer-events:none}
+.tut-luz.sem{left:50%;top:50%;width:0;height:0;box-shadow:0 0 0 9999px rgba(10,32,29,.62)}
+.tut-card{position:fixed;width:min(440px,calc(100vw - 32px));display:grid;grid-template-columns:84px 1fr;gap:14px;background:#fffaf0;color:#10302b;border-radius:18px;padding:16px 18px;box-shadow:0 0 0 3px #10302b,6px 6px 0 3px #10302b;animation:recEntra .3s cubic-bezier(.2,1.4,.5,1)}
+.tut-card.meio{left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));animation:none}
+.tut-card img{width:84px;height:84px;border-radius:50%;background:#f2c230;object-fit:cover;image-rendering:pixelated;box-shadow:0 0 0 3px #10302b}
+.tut-tx small{font:800 11px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#2f735c}
+.tut-tx h3{margin:2px 0 6px;font:700 24px/1.1 "Pixelify Sans",Figtree,sans-serif}
+.tut-tx p{margin:0 0 14px;font:500 16px/1.45 Figtree,sans-serif}
+.tut-bt{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}
+.mj-tut{width:100%;margin:4px 0 8px}
+@media (max-width:600px){.tut-card{grid-template-columns:56px 1fr}.tut-card img{width:56px;height:56px}}
+/* F. porquinho em voxel (vitrine.js M.porquinho) */
+.cofre{grid-template-columns:120px 1fr}.cofre-pq{position:relative;width:120px;height:110px;border-radius:50%;background:radial-gradient(circle at 50% 70%,#fff3c4,transparent 68%)}
+.cofre-vit{position:absolute;inset:-10px -10px 0;width:140px;height:120px;display:none}body.com-vit .cofre-vit{display:block}
+body:not(.com-vit) .cofre-pq::after{content:"🐷";position:absolute;inset:0;display:grid;place-items:center;font-size:56px}
+.cofre-bar{display:block;height:10px;margin:6px 0 4px;border-radius:999px;background:#10302b1a;overflow:hidden}.cofre-bar i{display:block;height:100%;background:#f2c230;border-radius:inherit;box-shadow:inset 0 -2px 0 #c9a020}
+.nd2.entra .cofre-bar i{animation:barEnche 1.2s 1.2s ease-out both}@keyframes barEnche{from{width:0}}
+.base.apertado #metas ul{grid-auto-flow:column;grid-auto-columns:calc(100% - 34px);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;padding-bottom:2px;scrollbar-width:thin}.base.apertado #metas li{scroll-snap-align:start}.base.apertado #metas{margin-bottom:8px;padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -2244,7 +2411,7 @@ body:not(.com-vit) .ct-fig,body:not(.com-vit) .pen-fig{display:none}
 <script src="three.min.js"></script>
 <script src="tres.js?v=66"></script>
 <script src="gente3d.js?v=51"></script>
-<script src="vitrine.js?v=71"></script>
-<script src="jogo.js?v=73"></script>
+<script src="vitrine.js?v=75"></script>
+<script src="jogo.js?v=75"></script>
 </body>
 </html>

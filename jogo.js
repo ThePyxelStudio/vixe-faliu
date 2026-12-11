@@ -197,7 +197,8 @@
   const precisaDe = id => { const v = VAGAS.find(v => v.fixo === id); return v ? v.precisa : PROD[id].cat === 'gelado' ? 'freezer' : null; };
   const liberado = id => { const m = precisaDe(id); return !m || !!S.up[m]; };
   const vagasCat = c => VAGAS.filter(v => v.cat === c && !v.fixo && vagaOk(v));
-  const livreCat = c => vagasCat(c).find(v => !S.loja[v.id]);
+  const zerada = v => { const id = S.loja[v.id]; return id && fase === 'preparo' && !((S.prat[id] || 0) + (S.estoque[id] || 0) + (compra[id] || 0)); };   // produto sem nada na loja nem no pedido não segura o lugar
+  const livreCat = c => vagasCat(c).find(v => !S.loja[v.id]) || vagasCat(c).find(zerada);
   function poeNaLoja(id) { const v = livreCat(PROD[id].cat); if (v) S.loja[v.id] = id; return !!v; }
   function tiraDaLoja(id) { const v = vagaDe(id); if (!v || v.fixo) return; S.loja[v.id] = null; S.estoque[id] = Math.min(dep() * 2, S.estoque[id] + S.prat[id]); S.prat[id] = 0; }
   function ativaMaquina(m) {
@@ -542,7 +543,7 @@
   }
 
   // ===== o dia =====
-  let fase = 'inicio', vel = 1, pausado = false, fila = [], dicaVista = {};
+  let fase = 'inicio', vel = 1, pausado = false, decidindo = null, fila = [], dicaVista = {};
   function sorteiaClima() {
     const a = S.amanha;
     let real = a.real || (Math.random() < 0.55 ? 'sol' : Math.random() < 0.6 ? 'nublado' : 'chuva');
@@ -749,6 +750,38 @@
   // ===== o caixa: cobrar, troco, fiado, desconto =====
   let caixaDe = null;
   const cxEl = $('#caixa');
+  // tela sem rolagem: o caixa encolhe para caber na coluna e deixa pelo menos o título das prateleiras à vista
+  let cxPend = 0;
+  function encaixaCx() {
+    cxPend = 0; const jg = cxEl.parentElement; if (!jg || cxEl.hidden || innerWidth < 900) { cxEl.style.zoom = ''; return; }
+    const z0 = cxEl.style.zoom; cxEl.style.zoom = ''; const h = cxEl.offsetHeight, alt = jg.clientHeight - 16 - 64;
+    const z = h > alt && alt > 200 ? Math.max(0.72, alt / h).toFixed(3) : '';
+    cxEl.style.zoom = z; if (z0 !== z) document.body.classList.toggle('cx-justo', !!z);
+  }
+  new MutationObserver(() => { if (!cxPend) cxPend = requestAnimationFrame(encaixaCx); }).observe(cxEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+  new ResizeObserver(() => { if (!cxPend) cxPend = requestAnimationFrame(encaixaCx); }).observe(cxEl);
+  // prateleiras: em vez de rolar para baixo, viram colunas que rolam para o lado, com tantas linhas quanto cabem
+  let bsPend = 0;
+  function encaixaBase() {
+    bsPend = 0; const b = $('.base'), g = b && b.querySelector('.fx-grade'); if (!g) return;
+    if (innerWidth < 900) { g.style.removeProperty('--fl'); g.classList.remove('lado'); return; }
+    const c = g.querySelector('.prod'); if (!c) return;
+    // pouca altura: as encomendas também viram uma linha que rola para o lado
+    b.classList.remove('apertado');
+    const livre = () => b.clientHeight - (g.getBoundingClientRect().top - b.getBoundingClientRect().top) - 12;
+    if (livre() < c.offsetHeight) b.classList.add('apertado');
+    const resto = b.clientHeight - (g.getBoundingClientRect().top - b.getBoundingClientRect().top) - 12 - (b.querySelector('#bVolta:not([hidden])')?.offsetHeight || 0);
+    const n = Math.max(1, Math.floor((resto + 6) / (c.offsetHeight + 6)));
+    if (+g.style.getPropertyValue('--fl') !== n) g.style.setProperty('--fl', n);
+    g.classList.add('lado'); temMais(g);
+    if (!g._mais) { g._mais = true; g.addEventListener('scroll', () => temMais(g), { passive: true }); }
+  }
+  // linha que rola para o lado mostra um esmaecido na borda enquanto ainda tem coisa escondida
+  function temMais(l) { l.classList.toggle('mais', l.scrollLeft + l.clientWidth < l.scrollWidth - 4); }
+  const pedeBase = () => { if (!bsPend) bsPend = requestAnimationFrame(encaixaBase); };
+  new ResizeObserver(pedeBase).observe($('.base'));
+  new MutationObserver(pedeBase).observe($('.base'), { childList: true, subtree: true });
+  addEventListener('resize', () => encaixaCx());
   const NOTAS = [2, 5, 10, 20, 50];
   function abreCaixa(c) {
     caixaDe = c; c.estado = 'pagando'; c.dir = L.olhaC; dica('caixa');
@@ -788,6 +821,7 @@
     <div class="marca"><b>ARRETADA 2000</b><small>registradora · feita em Caruaru</small></div>
     <span class="bilhete" aria-hidden="true">FIADO<br>SÓ AMANHÃ!</span>
     <div class="visor" aria-live="polite"><div class="vls"></div><div class="tick"><span></span></div></div>
+    <div class="seq" hidden></div>
     <div class="freg"></div>
     <ul class="cupom"></ul>
     <div class="bandeja" hidden></div>
@@ -834,13 +868,15 @@
     else if (!temTroco) { linhas += linhaV('PAGOU', c.nota) + linhaV('TROCO', 0); ticker('PAGOU TROCADINHO · QUE BENÇÃO'); }
     else {
       linhas += linhaV('PAGOU', c.nota) + linhaV('TROCO', dado, dado > deve ? 'ruim' : dado === deve ? 'ok' : '');
-      if (S.combo >= 2) linhas += linhaV('COMBO', 'x' + S.combo, 'combo');
       // com o visor consertado (registradora ou tino Conta de cabeça) a última linha faz a conta por você; quebrado, ela fica apagada
       linhas += calcula ? linhaV(dado < deve ? 'FALTA DAR' : dado === deve ? 'TROCO CERTO' : 'PASSOU', Math.abs(deve - dado), 'falta' + (dado === deve ? ' ok' : dado > deve ? ' ruim' : '')) : linhaV('FALTA', '??', 'quebrado');
       ticker(c.facilita ? 'PAGOU ' + c.nota + ' PRA FACILITAR · TROCO REDONDO' : calcula ? 'TROCO A DAR: ' + deve + ' CONTOS' : 'VISOR DE TROCO QUEBRADO DESDE 2019 · CALCULE AÍ');
     }
     if (fora) ticker('VOLTA PRO CAIXA! TEM GENTE ESPERANDO');
     vls.innerHTML = linhas;
+    const sq = cq('.seq'), nC = S.combo || 0;
+    sq.hidden = !(temTroco && (nC >= 2 || S.dia <= 3));
+    if (!sq.hidden) sq.innerHTML = nC >= 2 ? `<b class="num">${nC}×</b><span><b>troco certo seguido!</b><small>${nC % 3 === 2 ? 'Mais um e o freguês deixa gorjeta.' : 'A cada 3 seguidos, o freguês deixa gorjeta.'}</small></span>` : `<span><small>Acerte <b>3 trocos seguidos</b> e o freguês deixa gorjeta.</small></span>`;
     band.hidden = !temTroco;
     if (temTroco) band.innerHTML = `<span>No balcão:</span>${c.troco.length ? c.troco.map((v, i) => peca(v, `data-rm="${i}" aria-label="Tirar ${v}"`)).join('') : '<em>nada ainda</em>'}`;
     gav.classList.toggle('aberta', temTroco && !fora);
@@ -893,8 +929,8 @@
           if (c.troco.length === minPecas(deve)) { mudaFama(1); S.st.elegante = (S.st.elegante || 0) + 1; setTimeout(() => flutua(c, 'troco elegante', 'bom'), 350); }
           if (!c.desfez && S.combo >= 3 && S.combo % 3 < (c.tipo === 'avexado' ? 2 : 1)) {
             const g = 1 + Math.floor(S.combo / 9); S.caixa += g; S.st.receita += g; S.st.gorjeta = (S.st.gorjeta || 0) + g;
-            setTimeout(() => flutua(c, 'combo x' + S.combo + ' · gorjeta +' + g, 'bom'), 700); SOM.fx('compra'); bate($('#palco'), 'treme');
-          } else if (!c.desfez && S.combo >= 2) setTimeout(() => flutua(c, 'combo x' + S.combo, 'bom'), 700);
+            setTimeout(() => flutua(c, S.combo + '× troco certo! Gorjeta +' + g, 'bom'), 700); SOM.fx('compra'); bate($('#palco'), 'treme');
+          } else if (!c.desfez && S.combo >= 2) setTimeout(() => flutua(c, S.combo + '× troco certo', 'bom'), 700);
         }
       }
       return conclui(c, fim);
@@ -1225,7 +1261,7 @@
   function tick(dt) {
     passo++;
     for (const e of clientes.concat(passantes, [J], equipe)) if (e.fala) { e.falaT -= dt; if (e.falaT <= 0) { e.fala.remove(); e.fala = null; } }
-    if (fase !== 'expediente' || pausado || evento || moEntrando) return;
+    if (fase !== 'expediente' || pausado || evento || moEntrando || decidindo) return;
     dt *= vel;
     S.min += dt * MIN_POR_SEG;
     const fechou = S.min >= 20 * 60;
@@ -1370,11 +1406,24 @@
     const f = el('div', 'flu ' + (tom || ''), txt); f.style.left = sx / cv.width * 100 + '%'; f.style.top = sy / cv.height * 100 + '%';
     camadaUI.append(f); setTimeout(() => f.remove(), 1800);
   }
-  let recadoT = null;
+  // recados entram em fila: um de cada vez, e esperam a faixa de momento ou a decisão terminar
+  let recadoT = null, recAtivo = false; const filaRec = [];
   function recado(quem, txt) {
-    const r = $('#recado'); r.textContent = ''; r.append(el('b', null, quem), el('span', null, txt)); r.hidden = false;
-    clearTimeout(recadoT); recadoT = setTimeout(() => { r.hidden = true; }, 7000);
+    if (filaRec.some(x => x[1] === txt) || $('#recado').dataset.txt === txt && recAtivo) return;
+    filaRec.push([quem, txt]); if (filaRec.length > 3) filaRec.shift();   // recado velho perde a vez
+    if (!recAtivo) proxRecado();
   }
+  function proxRecado() {
+    const r = $('#recado');
+    if (!filaRec.length) { recAtivo = false; return; }
+    if (moEntrando || decidindo) { recAtivo = true; clearTimeout(recadoT); recadoT = setTimeout(proxRecado, 500); return; }
+    const [quem, txt] = filaRec.shift(); recAtivo = true;
+    r.textContent = ''; r.dataset.txt = txt; r.append(el('b', null, quem), el('span', null, txt)); r.hidden = false; r.classList.remove('entra'); void r.offsetWidth; r.classList.add('entra');
+    if (filaRec.length) r.append(el('small', 'rec-mais', `+${filaRec.length}`));
+    clearTimeout(recadoT); recadoT = setTimeout(someRecado, filaRec.length ? 5000 : 7000);
+  }
+  function someRecado() { const r = $('#recado'); r.hidden = true; r.dataset.txt = ''; clearTimeout(recadoT); recadoT = setTimeout(proxRecado, 350); }
+  $('#recado').addEventListener('click', someRecado);
   function guia(alvo, txt, seg) {
     if (!alvo || S.dia > 3 || OPC.dicas === false) return;
     const r = alvo.getBoundingClientRect(); if (!r.width) return;
@@ -1600,7 +1649,7 @@
     S.momN = n; S.momOntem = [];
   }
   function tickMomentos() {
-    if (!S.mom || moAtivo || moEntrando || S.min > 18.8 * 60 || caixaDe && caixaDe.etapa !== 'paga') return;
+    if (!S.mom || moAtivo || moEntrando || S.min > 18.8 * 60 || caixaDe && caixaDe.etapa !== 'paga' || $('#palco .faixa-pico')) return;   // uma faixa por vez
     const feitos = S.mom.filter(m => m.feito && m.ok).length; if (feitos >= (S.momN || 3)) return;
     const m = S.mom.find(x => !x.feito && S.min >= x.t); if (!m) return;
     m.feito = true;
@@ -1621,7 +1670,7 @@
     const e = m.e;
     if (r) { diz(e, r[0], 3.2); flutua(e, r[1], r[2] === 'mau' ? 'mau' : r[2] === 'bom' ? 'bom' : 'neutro'); somResultado(r[2]); }
     e.path = [[47 + FX, 20], [47 + FX, e.y < 20 ? -8 : 60 + FY]]; e.mo = null; e.moFim = true;
-    if (m.dec) { m.dec.remove(); m.dec = null; } if (m.sinal) { m.sinal.remove(); m.sinal = null; }
+    if (m.dec) { m.dec.remove(); m.dec = null; } if (m.veu) { m.veu.remove(); m.veu = null; } if (decidindo === m) { decidindo = null; document.body.classList.remove('decidindo'); } if (m.sinal) { m.sinal.remove(); m.sinal = null; }
     if (m.corre) for (const it of m.corre.itens) if (it.n) { it.n.remove(); it.n = null; }
     moAtivo = null; hud(); desenhaFaixa();
   }
@@ -1638,6 +1687,10 @@
     d.innerHTML = `<p class="mo-dt">${m.def.texto(m)}</p><div class="mo-ops">${m.def.ops(m).map(([t, , ic], i) => `<button type="button" data-mo="${i}">${ic ? `<img src="${icoP(ic)}" alt="">` : ''}${esc(t)}</button>`).join('')}</div>`;
     d.onclick = ev => { const b = ev.target.closest('[data-mo]'); if (!b || moAtivo !== m) return; ev.stopPropagation(); const op = m.def.ops(m)[+b.dataset.mo]; moSai(m, op[1]()); };
     camadaUI.append(d); m.dec = d;
+    // uma coisa por vez: enquanto a decisão está aberta o relógio para e o resto escurece
+    const v = el('div', 'mo-veu'); v.setAttribute('aria-hidden', 'true'); camadaUI.append(v); m.veu = v;
+    d.insertAdjacentHTML('afterbegin', '<small class="mo-pausa">O relógio parou: decida com calma</small>');
+    decidindo = m; document.body.classList.add('decidindo');
   }
   function posMomento(PW, PH) {
     const m = moAtivo; if (!m || !m.e) return;
@@ -2063,7 +2116,7 @@
     const pool = [
       () => { const id = pick(top.slice(0, 3)); if (!id) return { k: 'atende', n: 10, txt: 'Atender 10 fregueses', premio: 6 }; const n = Math.round(rnd(5, 8) * dif); return { k: 'vende', id, n, txt: `Vender ${n} ${PROD[id].nome.toLowerCase()}`, ico: id, premio: 8 }; },
       () => { const n = Math.round(4 * dif); return { k: 'primeira', n, txt: `${n} trocos de primeira`, premio: 6 }; },
-      () => { const n = 3 + Math.floor(dif); return { k: 'combo', n, txt: `Combo x${n} no troco`, premio: 8 }; },
+      () => { const n = 3 + Math.floor(dif); return { k: 'combo', n, txt: `${n} trocos certos seguidos`, premio: 8 }; },
       () => { const n = Math.round(12 * dif); return { k: 'atende', n, txt: `Atender ${n} fregueses`, premio: 8 }; },
       () => ({ k: 'ninguem', n: 1, txt: 'Ninguém desistir na fila', premio: 10, fim: true }),
       () => { const n = Math.round(90 * dif / 10) * 10; return { k: 'receita', n, txt: `Vender ${n} contos no dia`, premio: 10 }; },
@@ -2197,6 +2250,7 @@
         ${ck('pausaAba', OPC.pausaAba !== false, 'Pausar ao sair da aba', 'O dia para quando você vai em outra janela.')}
         ${ck('calmo', OPC.calmo, 'Menos movimento', 'Sem tremida de tela, confete e moedas voando.')}
         ${ck('dicas', OPC.dicas !== false, 'Setas de ajuda', 'As setas amarelas dos três primeiros dias.')}
+        ${fase === 'expediente' ? '<button type="button" class="bt-sec mj-tut" data-m="tut">Ver o tutorial de novo</button>' : ''}
         ${ck('wasd', OPC.wasd !== false, 'Andar pelo teclado', 'WASD ou setas andam. Espaço varre, F pega e ajuda, R repõe. Volte para trás do balcão para cobrar.')}</section>
       <hr><div class="mj-sair"><button type="button" class="prim" data-m="sair"${jogando ? '' : ' disabled'}>Sair</button>
         ${jogando && SLOT ? `<button type="button" class="mj-apaga" data-m="apaga">Excluir ${esc(JOG.nome || 'Cris')}</button>` : ''}</div>
@@ -2212,6 +2266,7 @@
     menuJ.onclick = ev => {
       if (ev.target.closest('[data-m=sair]')) sairMenu();
       else if (ev.target.closest('[data-m=fecha]')) fechaMenuJ();
+      else if (ev.target.closest('[data-m=tut]')) { fechaMenuJ(); tutorial(true); }
       else if (ev.target.closest('[data-m=apaga]')) { const b = ev.target.closest('[data-m=apaga]'); b.outerHTML = `<span class="mj-conf"><small>Apagar ${esc(JOG.nome || 'Cris')} e a partida de vez?</small><button type="button" class="perigo" data-m="apagaJa">Apagar</button><button type="button" class="leve2" data-m="naoApaga">Não</button></span>`; }
       else if (ev.target.closest('[data-m=naoApaga]')) { fechaMenuJ(); abreMenuJ(); }
       else if (ev.target.closest('[data-m=apagaJa]')) { const id = SLOT; sairMenu(true); apaga(id); telaMenu(); }
@@ -2230,11 +2285,14 @@
   document.addEventListener('pointerdown', ev => { if (menuJ && !menuJ.contains(ev.target) && !ev.target.closest('#bMenu')) fechaMenuJ(); });
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && menuJ) fechaMenuJ(); });
   // som: liga/desliga música e efeitos; clique e abas tocam um toque curtinho
-  const somBt = () => { const e = SOM.estado(); $('#bMus').classList.toggle('off', !e.mus); $('#bSfx').classList.toggle('off', !e.sfx); $('#bMus').setAttribute('aria-label', e.mus ? 'Desligar música' : 'Ligar música'); $('#bSfx').setAttribute('aria-label', e.sfx ? 'Desligar efeitos' : 'Ligar efeitos'); };
+  const somBt = () => { const e = SOM.estado(); $('#bMus').classList.toggle('off', !e.mus); $('#bSfx').classList.toggle('off', !e.sfx); $('#bMus').setAttribute('aria-label', e.mus ? 'Desligar música' : 'Ligar música'); const f = $('#somFlut'); if (f) { f.classList.toggle('off', !e.mus); f.setAttribute('aria-label', e.mus ? 'Desligar música' : 'Ligar música'); f.title = e.mus ? 'Desligar música' : 'Ligar música'; } $('#bSfx').setAttribute('aria-label', e.sfx ? 'Desligar efeitos' : 'Ligar efeitos'); };
   $('#bMus').onclick = () => { SOM.alterna('mus'); somBt(); };
+  { const f = document.createElement('button'); f.type = 'button'; f.id = 'somFlut'; f.className = 'ic mini';
+    f.innerHTML = $('#bMus').innerHTML; document.body.append(f);
+    f.onclick = () => { SOM.alterna('mus'); somBt(); }; }
   $('#bSfx').onclick = () => { SOM.alterna('sfx'); somBt(); };
   somBt();
-  document.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || b.dataset.tr || b.id === 'bMus' || b.id === 'bSfx') return; SOM.fx(b.getAttribute('role') === 'tab' ? 'aba' : 'clique'); }, true);
+  document.addEventListener('click', ev => { const b = ev.target.closest('button'); if (!b || b.dataset.tr || b.id === 'bMus' || b.id === 'bSfx' || b.id === 'somFlut') return; SOM.fx(b.getAttribute('role') === 'tab' ? 'aba' : 'clique'); }, true);
   $('#bVel').onclick = () => { vel = vel === 1 ? 2 : vel === 2 ? 3 : 1; hud(); };
   $('#bVista').onclick = () => { vista = vista === 'fora' ? 'dentro' : 'fora'; aplicaVista(); };
 
@@ -2262,10 +2320,73 @@
   // ===== painéis =====
   const painel = $('#painel');
   function abre(html, foco) {
-    painel.classList.remove('nt'); painel.innerHTML = html; painel.hidden = false; painel.scrollTop = 0;
+    painel.classList.remove('nt'); painel.innerHTML = `<div class="cabe">${html}</div>`; painel.hidden = false; painel.scrollTop = 0;
     const f = painel.querySelector(foco || 'button.prim'); if (f) f.focus({ preventScroll: true });
+    encaixa(); requestAnimationFrame(() => encaixa());
   }
+  // tela sem rolagem: se o conteúdo do painel passa da altura, ele encolhe por inteiro (até 72%); abaixo disso ainda rola, como reserva
+  function encaixa() {
+    const c = painel.querySelector(':scope > .cabe'); if (!c || painel.hidden) return;
+    c.style.zoom = ''; if (painel.classList.contains('nt')) return; const alt = painel.clientHeight, tot = painel.scrollHeight, h = c.scrollHeight;
+    if (tot > alt + 2 && alt > 100) c.style.zoom = Math.max(0.72, (alt - (tot - h)) / h).toFixed(3);
+  }
+  addEventListener('resize', () => encaixa());
   const fecha = () => { painel.hidden = true; };
+  // ===== páginas: nada rola para baixo. Conteúdo mais alto que a tela vira páginas, trocadas por setas (ou rodinha / arrastar) =====
+  // Quebra só entre blocos (cards), nunca no meio de um card que caiba inteiro. Pensado para virar "arrastar para o lado" no celular.
+  const PAG = {};
+  function blocosDe(el, alt) {
+    if (el.offsetHeight * (+el.style.zoom || 1) <= alt || !el.children.length || el.classList.contains('pg-linha') || getComputedStyle(el).display === 'inline') return [el];
+    const k = [...el.children].filter(c => c.offsetParent || getComputedStyle(c).position === 'fixed').flatMap(c => blocosDe(c, alt));
+    if (k.length) k[0]._pai = el;   // a página começa no topo da caixa, não no primeiro filho
+    return k;
+  }
+  const LINHAS = '.nm-grade,.alb-figs,.sab ul';
+  // arrastar com o mouse rola a linha para o lado (no celular o dedo já faz isso)
+  function arrastavel(l) {
+    if (l._arr) return; l._arr = true; let x0 = null, s0 = 0, moveu = false;
+    l.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'mouse' || ev.button) return; x0 = ev.clientX; s0 = l.scrollLeft; moveu = false; });
+    addEventListener('pointermove', ev => { if (x0 == null) return; const dx = ev.clientX - x0; if (!moveu && Math.abs(dx) < 6) return; moveu = true; l.classList.add('arrastando'); l.scrollLeft = s0 - dx; });
+    addEventListener('pointerup', () => { if (x0 == null) return; x0 = null; setTimeout(() => l.classList.remove('arrastando'), 0); });
+    l.addEventListener('click', ev => { if (moveu) { ev.stopPropagation(); ev.preventDefault(); moveu = false; } }, true);
+  }
+  function paginador(box, nav, chave) {
+    if (!box || !nav) return;
+    box.style.clipPath = ''; box.querySelectorAll(':scope > .pg-fim').forEach(e => e.remove()); box.scrollTop = 0;
+    const alt = box.clientHeight; if (alt < 60) return;
+    for (const l of box.querySelectorAll(LINHAS)) { l.classList.add('pg-linha'); if (!l._mais) { l._mais = true; l.addEventListener('scroll', () => temMais(l), { passive: true }); } l.style.zoom = ''; if (l.offsetHeight > alt - 8) l.style.zoom = Math.max(0.55, (alt - 8) / l.offsetHeight).toFixed(3); arrastavel(l); temMais(l); }
+    if (box.scrollHeight <= alt + 4) { nav.hidden = true; box.onwheel = null; return; }
+    // offsetTop ignora animação de entrada; num elemento com zoom, offsetTop/offsetHeight vêm divididos pelo zoom
+    const zm = e => +e.style.zoom || 1;
+    const topo = el => { let y = 0, e = el; while (e && e !== box) { y += e.offsetTop * zm(e); e = e.offsetParent; } return e === box ? y : null; };
+    const bl = [...box.children].flatMap(c => blocosDe(c, alt)).map(b => { const t = topo(b._pai || b); return t == null ? [0, 0] : [t, t + b.offsetHeight * zm(b)]; }).filter(([t, b]) => b > t).sort((a, b) => a[0] - b[0]);
+    const ini = [0]; let st = 0;
+    bl.forEach(([t, b], j) => {
+      while (b - st > alt + 14) {
+        let nv = t > st + 1 ? t : st + alt;
+        // título pequeno não fica sozinho no pé da página: desce junto com o que vem depois
+        for (let k = j - 1; k >= 0 && t > st + 1; k--) { const [t2, b2] = bl[k]; if (b2 - t2 > 90 || t2 <= st + 40 || nv - b2 > 40) break; nv = t2; }
+        if (nv <= st) break; st = nv; ini.push(Math.floor(st));
+      }
+    });
+    const n = ini.length; let i = Math.min(PAG[chave] || 0, n - 1);
+    const fimH = box.scrollHeight; const esp = document.createElement('i'); esp.className = 'pg-fim'; esp.style.height = alt + 'px'; box.append(esp);
+    const vai = k => {
+      i = clamp(k, 0, n - 1); PAG[chave] = i;
+      const fim = i < n - 1 ? ini[i + 1] : fimH, h = Math.min(alt, fim - ini[i]);
+      box.scrollTop = ini[i]; box.style.clipPath = `inset(0 0 ${Math.max(0, alt - h)}px 0)`;
+      nav.querySelector('[data-pg="-1"]').disabled = i === 0; nav.querySelector('[data-pg="1"]').disabled = i === n - 1;
+      nav.querySelector('.pg-dots').innerHTML = ini.map((_, k2) => `<i class="${k2 === i ? 'on' : ''}"></i>`).join('');
+      nav.querySelector('.pg-t').textContent = `página ${i + 1} de ${n}`;
+    };
+    nav.hidden = false;
+    nav.innerHTML = `<button type="button" data-pg="-1" aria-label="Página anterior">‹</button><span class="pg-dots"></span><span class="pg-t sr"></span><button type="button" data-pg="1" aria-label="Próxima página">›</button>`;
+    nav.onclick = ev => { const b = ev.target.closest('[data-pg]'); if (b) { ev.stopPropagation(); SOM.fx('clique'); vai(i + +b.dataset.pg); } };
+    let ult = 0;
+    box.onwheel = ev => { const l = ev.target.closest('.pg-linha'); if (l && l.scrollWidth > l.clientWidth + 2 && Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) return; ev.preventDefault(); const t = performance.now(); if (Math.abs(ev.deltaY) < 8 || t - ult < 420) return; ult = t; vai(i + Math.sign(ev.deltaY)); };
+    let x0 = null; box.onpointerdown = ev => { x0 = ev.clientX; }; box.onpointerup = ev => { if (x0 != null && Math.abs(ev.clientX - x0) > 60 && ev.pointerType !== 'mouse') vai(i + (ev.clientX < x0 ? 1 : -1)); x0 = null; };
+    vai(i);
+  }
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
   // 1) criação do personagem: uma carta para Painho e Mainha + o boneco girando ao lado
@@ -2278,7 +2399,7 @@
   const ROSTOS = [['nada', 'Liso'], ['bigode', 'Bigode'], ['cavanhaque', 'Cavanhaque'], ['barba', 'Barba']];
   const ACES = [['nada', 'Nada'], ['oculos', 'Óculos'], ['escuros', 'Óculos escuros'], ['brinco', 'Brincos']];
   const ROUPAS_T = [['camisa', 'Camisa'], ['regata', 'Regata'], ['vestido', 'Vestido']];
-  const PADROES = [['lisa', 'Lisa'], ['listra', 'Listrada'], ['pontos', 'Bolinha'], ['chita', 'Chita'], ['time', 'De time']];
+  const PADROES = [['lisa', 'Lisa'], ['listra', 'Listrada'], ['pontos', 'Bolinha'], ['chita', 'Chita']];
   const PERNAS = [['bermuda', 'Bermuda'], ['calca', 'Calça'], ['saia', 'Saia']];
   const CORPOS = [['normal', 'Normal'], ['cheinho', 'Cheinho'], ['forte', 'Forte']];
   // filho vê peças masculinas e neutras, filha vê femininas e neutras; quem prefere não dizer ("a cria") vê tudo
@@ -2333,11 +2454,19 @@
   const FUNDO = 'chita';
   let escolhaEl = null;
   function fechaEscolha() { if (escolhaEl) { escolhaEl.hidden = true; escolhaEl.onclick = escolhaEl.oninput = null; } document.body.classList.remove('com-escolha'); }
+  // tela sem rolagem na criação: o miolo da etapa encolhe o que passar da altura (até 75%)
+  function encaixaCria() {
+    const c = escolhaEl && !escolhaEl.hidden && escolhaEl.querySelector(':scope > .et-corpo'); if (!c) return;
+    c.style.zoom = ''; if (innerWidth < 901) return;
+    const sobra = escolhaEl.scrollHeight - escolhaEl.clientHeight, h = c.offsetHeight;
+    if (sobra > 2 && h > 100) c.style.zoom = Math.max(0.75, (h - sobra - 4) / h).toFixed(3);
+  }
+  addEventListener('resize', () => encaixaCria());
   function telaInicio() { etapa = 1; telaCria(); }
   function telaCria() {
     fase = 'inicio'; fecha();
     if (!escolhaEl) { escolhaEl = document.createElement('section'); escolhaEl.id = 'escolha'; escolhaEl.setAttribute('aria-label', 'Criação da partida'); document.body.append(escolhaEl); }
-    JOG = { ...JOG0, ...JOG }; if (!TINOS[JOG.dom]) JOG.dom = 'prosa';
+    JOG = { ...JOG0, ...JOG }; if (!TINOS[JOG.dom]) JOG.dom = 'prosa'; if (JOG.padrao === 'time') JOG.padrao = 'listra';
     const temSalvas = !HER.length && Object.keys(todas()).length > 0;
     const volta = etapa === 1 ? (temSalvas ? 'Partidas salvas' : '') : PASSOS[etapa - 2];
     const prox = etapa < 4 ? PASSOS[etapa] : '';
@@ -2353,6 +2482,7 @@
     if (etapa === 2) prevCria();
     if (etapa === 4) setTimeout(() => { for (const k in NEG_INFO) { const d = ilustra(k), a = escolhaEl.querySelector(`[data-ilu="${k}"]`), b = escolhaEl.querySelector(`[data-dentro="${k}"]`); if (a) a.src = d.fora; if (b) b.src = d.dentro; } }, 30);
     escolhaEl.onclick = cliqueCria; escolhaEl.oninput = digitaCria;
+    encaixaCria(); setTimeout(encaixaCria, 150); setTimeout(encaixaCria, 700);
     const f = escolhaEl.querySelector('.et-go, .es-go'); if (f) f.focus({ preventScroll: true });
   }
   const reabreCria = () => { const y = escolhaEl.scrollTop, o = escolhaEl.querySelector('.vs-opc'), yo = o ? o.scrollTop : 0; telaCria(); escolhaEl.scrollTop = y; const o2 = escolhaEl.querySelector('.vs-opc'); if (o2) o2.scrollTop = yo; };
@@ -2375,6 +2505,8 @@
     else if (b.dataset.gira) { girar += +b.dataset.gira; prevCria(); }
     else if (b.dataset.dado) { const k = b.dataset.dado; JOG[k] = pick(SUG[k].filter(v => v !== JOG[k])); reabreCria(); }
     else if (b.dataset.tino) { JOG.dom = b.dataset.tino; reabreCria(); }
+    else if (b.dataset.tpag) { tinoPag = clamp(tinoPag + +b.dataset.tpag, 0, Math.ceil(Object.keys(TINOS).length / 2) - 1); SOM.fx('clique'); reabreCria(); }
+    else if (b.dataset.tpg) { tinoPag = +b.dataset.tpg; reabreCria(); }
     else if (b.dataset.abre) {
       JOG.negocio = b.dataset.abre; JOG.nome = (JOG.nome.trim() || 'Cris').slice(0, 14); SLOT = 'p' + Date.now();
       fechaEscolha(); usaNegocio(JOG.negocio); novoJogo(); preparaCanvas(); preparo();
@@ -2467,14 +2599,39 @@
         <div class="vs-opc">${OPC[abaCria]}</div></div></div>`;
   }
   // etapa 3: o tino
+  // exemplos de quando cada tino ajuda (o teste mostrou que só o efeito não explicava)
+  const TINO_EX = {
+    conta: 'O freguês paga 50 num café de 7 e o visor já mostra: troco de 43.',
+    prosa: 'Dona Socorro chega te chamando pelo nome, e a rua vem atrás.',
+    pechincha: 'O saco de pão que custa 10 no atacado sai por 9. No fim da semana, faz diferença.',
+    cobrar: 'Seu Biu pendura na segunda e, com jeitinho, paga na sexta mesmo.',
+    paciencia: 'No pico da manhã a fila aguenta você terminar o troco sem ninguém ir embora.',
+    pedemeia: 'Dá pra encher a prateleira no primeiro dia sem medo do aluguel de domingo.',
+    ligeiro: 'Acabou o pão com gente no caixa? Você vai no depósito e volta antes de alguém bufar.',
+    labia: 'Você sobe o refri pra 7 e ninguém torce o nariz.'
+  };
+  let tinoPag = null;
   function etapaTino() {
-    const t = TINOS[JOG.dom];
+    const t = TINOS[JOG.dom], ks = Object.keys(TINOS), np = Math.ceil(ks.length / 2);
+    if (tinoPag == null) tinoPag = Math.floor(Math.max(0, ks.indexOf(JOG.dom)) / 2);
+    const par = ks.slice(tinoPag * 2, tinoPag * 2 + 2);
+    const card = k => { const x = TINOS[k], on = JOG.dom === k;
+      return `<button type="button" role="radio" class="tino2${on ? ' on' : ''}" data-tino="${k}" aria-checked="${on}" style="--tc:${x.cor}">
+        <span class="t2-top"><span class="t2-ic">${icoTino(k)}</span><span class="t2-num"><b>${x.num}</b><small>${x.numTxt}</small></span></span>
+        <b class="t2-nome">${x.nome}</b>
+        <span class="t2-l bom"><i aria-hidden="true">▲</i><span><small>Ajuda</small>${x.efeito}</span></span>
+        <span class="t2-l ruim"><i aria-hidden="true">▼</i><span><small>Cobra</small>${x.contraTxt}</span></span>
+        <span class="t2-ex"><small>Na prática</small>${TINO_EX[k] || ''}</span>
+        <span class="t2-sel">${on ? '✓ Esse é o seu tino' : 'Escolher esse'}</span></button>`; };
     return `<div class="et-tino">
       <header class="et-cab"><small class="et-kick">Escolha o seu tino</small><p class="et-frase">“…eu tenho tino mesmo é pra <b>${t.frase}</b>.”</p>
       <p class="et-dica">Tino é o jeito que você tem pra coisa. Vale a partida inteira. Todo tino ajuda num canto e cobra noutro.</p></header>
-      <div class="tinos-g" role="radiogroup" aria-label="Seu tino">${Object.entries(TINOS).map(([k, x]) => `<button type="button" role="radio" class="tino${JOG.dom === k ? ' on' : ''}" data-tino="${k}" aria-checked="${JOG.dom === k}" style="--tc:${x.cor}">
-        <span class="t-ic">${icoTino(k)}<span class="t-num"><b>${x.num}</b><small>${x.numTxt}</small></span></span>
-        <b class="t-nome">${x.nome}</b><span class="t-bom"><i>▲</i>${x.efeito}</span><span class="t-ruim"><i>▼</i>${x.contraTxt}</span></button>`).join('')}</div></div>`;
+      <div class="tinos-par">
+        <button type="button" class="t2-seta" data-tpag="-1" ${tinoPag ? '' : 'disabled'} aria-label="Tinos anteriores">‹</button>
+        <div class="t2-cards" role="radiogroup" aria-label="Seu tino">${par.map(card).join('')}</div>
+        <button type="button" class="t2-seta prox" data-tpag="1" ${tinoPag < np - 1 ? '' : 'disabled'} aria-label="Mais tinos">›</button>
+      </div>
+      <nav class="t2-dots" aria-label="Páginas de tinos">${Array.from({ length: np }, (_, i) => `<button type="button" data-tpg="${i}" class="${i === tinoPag ? 'on' : ''}${ks.slice(i * 2, i * 2 + 2).includes(JOG.dom) ? ' tem' : ''}" aria-label="Página ${i + 1} de ${np}"></button>`).join('')}<span>${tinoPag + 1} de ${np}</span></nav></div>`;
   }
   // etapa 4: o negócio
   function etapaNegocio() {
@@ -2493,19 +2650,19 @@
             <div><b class="num">${String(t.ticket).replace('.', ',')}</b><small>de lucro<br>por item</small></div>
             <div><b class="num">${t.risco || (amp > 60 ? 'alto' : 'baixo')}</b><small>risco com<br>o tempo</small></div>
           </section>
-          <section class="es-bloco"><h4>Quanto sobra num dia</h4>
+          <section class="es-bloco"><h4>Quanto sobra num dia, em contos</h4>
             <div class="es-clima">${CLIMA.map(([c, ic, n]) => `<div class="ec"><span class="ec-ic" aria-hidden="true">${ic}</span><span class="ec-n">${n}</span><span class="ec-tr"><i style="width:${Math.round(t.clima[c] / maxC * 100)}%"></i></span><b class="num">≈ ${t.clima[c]}</b></div>`).join('')}</div>
             <small class="es-nota">contos, no começo do jogo</small></section>
-          <section class="es-bloco"><h4>Quando o povo aparece</h4><div class="es-curva" aria-label="Movimento por hora, das 6h às 19h">${t.curva.map(v => `<i style="height:${Math.round(v / max * 100)}%"></i>`).join('')}</div><div class="es-horas"><span>6h</span><span>12h</span><span>19h</span></div></section>
-          <ul class="es-tracos">${t.traços.map(([ic, a, b]) => `<li><span aria-hidden="true">${ic}</span><b>${a}</b>${b ? `<small>${b}</small>` : ''}</li>`).join('')}</ul>
-          <section class="es-bloco es-comeca"><h4>Começa vendendo</h4><div class="es-ics">${inicio.map(id => `<span title="${esc(PROD[id].nome)}">${imgP(id, 'mini')}<em>${esc(PROD[id].nome)}</em></span>`).join('')}</div></section>
-          <details class="es-mais"><summary><span>Ver mais</span><span>Ver menos</span></summary>
+          <ul class="es-tracos">${t.traços.map(([ic, a, b]) => `<li title="${esc(b || a)}"><span aria-hidden="true">${ic}</span><b>${a}</b>${b ? `<small>${b}</small>` : ''}</li>`).join('')}</ul>
+          <details class="es-mais"><summary><span>Ver mais sobre ${t.nome === 'Bodega' ? 'a bodega' : 'a barraca'}</span><span>Fechar</span></summary><div class="es-mais-in">
+<section class="es-bloco"><h4>Quando o povo aparece</h4><div class="es-curva" aria-label="Movimento por hora, das 6h às 19h">${t.curva.map(v => `<i style="height:${Math.round(v / max * 100)}%"></i>`).join('')}</div><div class="es-horas"><span>6h</span><span>12h</span><span>19h</span></div></section>
+<section class="es-bloco es-comeca"><h4>Começa vendendo</h4><div class="es-ics">${inicio.map(id => `<span title="${esc(PROD[id].nome)}">${imgP(id, 'mini')}<em>${esc(PROD[id].nome)}</em></span>`).join('')}</div></section>
             <blockquote class="es-fala"><b>${t.quem}</b> ${t.fala}</blockquote>
             <p class="es-res">${t.resumo}</p>
             <h4>Quem compra</h4><ul class="es-quem">${t.freguesia.map(f => `<li>${f}</li>`).join('')}</ul>
             <h4>Pra crescer depois</h4><div class="es-maq">${maqs.map(m => `<span title="${esc(g.MAQ[m].nome)}"><img src="${icoM(m)}" alt=""><em>${esc(g.MAQ[m].nome)}</em></span>`).join('')}</div>
             <h4>Cuidado com</h4><p class="es-perigo">${t.perigo}</p>
-          </details>
+          </div></details>
           <button type="button" class="prim es-go" data-abre="${k}">${t.cta}</button>
         </div></article>`;
     };
@@ -2617,12 +2774,14 @@
     S.monte = S.monte.filter(id => !out.some(c => c.id === id));
     S.semRara = out.some(c => c.rar !== 'comum') ? 0 : S.semRara + 1;
     if (out.some(c => c.rar === 'mitica')) S.miticaSem = sem;
-    META.folhetos = META.folhetos || {}; for (const c of out) META.folhetos[c.id] = 1; gravaMeta();
+    META.folhetos = META.folhetos || {}; for (const c of out) META.folhetos[c.id] = 1; gravaMeta();   // vistos na banca (não vai para o álbum)
     return out.map(c => c.id);
   }
   let avisoFolheto = null;
   const ARTE = {};
-  function arteCarta(c) {
+  // xilogravura de verdade (Magnific, Seedream 5.5): tinta preta em PNG transparente, o papel do folheto aparece por baixo
+  function arteCarta(c) { return 'folheto/' + c.id + '.png'; }
+  function arteCartaVoxel(c) {
     if (ARTE[c.id]) return ARTE[c.id];
     let w, a;
     if (c.arte.prod) { w = CENA.icone(c.arte.prod); a = 7; }
@@ -2678,10 +2837,11 @@
     painel.onclick = ev => {
       const b = ev.target.closest('[data-carta]'); if (!b) return;
       const c = CARTAS.find(x => x.id === b.dataset.carta);
-      painel.onclick = null; SOM.fx('compra'); aplicaCarta(c); S.caixa -= 1; salva(); desenhaPreparo(); hud();
+      painel.onclick = null; SOM.fx('compra'); META.lidos = META.lidos || {}; META.lidos[c.id] = (META.lidos[c.id] || 0) + 1; gravaMeta(); aplicaCarta(c); S.caixa -= 1; salva(); desenhaPreparo(); hud();
     };
   }
   function novoExpediente() {
+    decidindo = null; document.body.classList.remove('decidindo'); filaRec.length = 0;
     S.st = { receita: 0, compras: 0, pendurado: 0, atendidos: 0, demora: 0, caro: 0, caroItem: 0, acabou: 0, lotado: 0, trocoErrado: 0, vendas: {}, lucro: {} };
     S.solAlug = null; novoSalao(); S.vh = {}; S.faltou = {}; S.querem = {}; S.recHora = Array(14).fill(0); S.promos = []; S.enc = null; S.encZ = null; desenhaEnc(true); S.ped = null; S.pedidos = null; aberto = null;
     compra = Object.fromEntries(ORDEM.map(k => [k, 0]));
@@ -2729,8 +2889,14 @@
     if (tot) return pick(['Tá levando bem! Mais alguma coisa?', 'Bom gosto, viu? Isso aí sai que só.', 'Anotei na caderneta. Chega antes do galo cantar.']);
     return S.hoje.festa ? 'Dizem que hoje tem festa na rua. Leva mais que vende!' : 'Bom dia! Toca num produto da prateleira pra ver.';
   }
+  // por que só cabe X: cada móvel tem seus lugares; mais lugar se compra de noite
+  function porQueLugares(c, n, trav) {
+    const onde = CATS[c].onde, art = /^(estante|geladeira|bancada|prateleira|carrinho)/.test(onde) ? 'A' : 'O';
+    const mais = trav.map(m => m === 'casa' ? 'a casa do lado' : MAQ[m] ? `${MAQ[m].nome.toLowerCase()} (${MAQ[m].custo} contos)` : '').filter(Boolean);
+    return `${art} ${onde} da sua loja só tem ${n} ${n === 1 ? 'lugar' : 'lugares'}: cada lugar expõe um produto. ${mais.length ? `Para ter mais, compre de noite em <b>Melhorar a loja</b>: ${mais.join(' ou ')}.` : 'Produto que zerou libera o lugar sozinho.'}`;
+  }
   function desenhaPreparo() {
-    const h = S.hoje;
+    const h = S.hoje, rolouDp = !painel.hidden && painel.classList.contains('dp-painel'), y0Dp = painel.scrollTop;
     const prev = { sol: 'Sol forte o dia todo', nublado: 'Céu nublado, sem chuva', chuva: 'Chuva no meio do dia' }[h.prev];
     if (!h.nota) h.nota = h.festa ? 'Tem comemoração na rua hoje: deve vir mais gente.' : h.cafeCaro ? 'O café subiu no atacado.' : pick(['Feira livre no sábado, perto do Busto de Tamandaré.', 'Obra na orla de Tambaú: caminhão passando cedo.', 'Missa às 19h na capela: movimento depois.', 'Maré alta à tarde em Cabo Branco.']);
     const tot = ORDEM.reduce((a, k) => a + compra[k] * custo(k), 0), sobra = Math.round(S.caixa - tot);
@@ -2740,10 +2906,11 @@
     if (selP && PROD[selP].cat !== corredor) selP = null;
     const ICC = ehBarraca() ? { padaria: 'cocada', seco: 'castanha', frio: 'coco', gelado: 'picole', lanche: 'tapioca' } : { padaria: 'pao', seco: 'flocao', frio: 'refri', gelado: 'picole', lanche: 'coxinha' };
     // lugares na loja deste corredor
-    const todas = VAGAS.filter(v => v.cat === corredor && !v.fixo), ok = todas.filter(vagaOk), usadas = ok.filter(v => S.loja[v.id]).length;
+    const todas = VAGAS.filter(v => v.cat === corredor && !v.fixo), ok = todas.filter(vagaOk), usadas = ok.filter(v => S.loja[v.id] && !zerada(v)).length;
     const trav = [...new Set(todas.filter(v => !vagaOk(v)).map(v => v.precisa))];
     const lugares = corredor === 'lanche' ? '<span class="dp-lug">Cada lanche vem com a sua máquina</span>'
-      : `<span class="dp-lug" title="Lugares na sua loja para produtos deste corredor">Na sua loja: ${ok.map(v => `<i class="${S.loja[v.id] ? 'oc' : ''}"></i>`).join('')}${trav.map(() => '<i class="tr"></i>').join('')} <b>${ok.length ? usadas + ' de ' + ok.length + (ok.length === 1 ? ' lugar' : ' lugares') : 'nenhum lugar ainda'}</b></span>`;
+      : `<span class="dp-lug" title="Lugares na sua loja para produtos deste corredor">Na sua loja: ${ok.map(v => `<i class="${S.loja[v.id] && !zerada(v) ? 'oc' : ''}"></i>`).join('')}${trav.map(() => '<i class="tr"></i>').join('')} <b>${ok.length ? usadas + ' de ' + ok.length + (ok.length === 1 ? ' lugar' : ' lugares') : 'nenhum lugar ainda'}</b></span>
+        <p class="dp-por">${porQueLugares(corredor, ok.length, trav)}</p>`;
     // prateleira
     const item = id => {
       const p = PROD[id], lib = liberado(id), na = !!vagaDe(id), q = compra[id];
@@ -2765,7 +2932,7 @@
       foco = `<section class="dp-foco" style="--c:${p.cor[0]}">
         <div class="dp-fimg"><img src="${icoP(id)}" alt=""></div>
         <div class="dp-ftxt"><h3>${esc(p.nome)} <small>${esc(p.un)}</small></h3>
-          <p class="dp-meta">${lib ? `Na loja e no depósito: <b>${tem}</b> de ${dep()}${ont ? ` · ontem vendeu <b>${ont}</b>` : ''}${p.perece ? ' · <span class="per">estraga de noite</span>' : ''}` : ''}${na && p.cat !== 'lanche' ? ` · <button type="button" class="dp-link" data-tira="${id}">tirar da loja</button>` : ''}</p></div>
+          <p class="dp-meta">${lib ? `Na loja e no depósito: <b>${tem}</b> de ${dep()}${ont ? ` · ontem vendeu <b>${ont}</b>` : ''}${p.perece ? ' · <span class="per">estraga de noite</span>' : ''}` : ''}</p>${na && p.cat !== 'lanche' ? `<button type="button" class="dp-tira" data-tira="${id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tirar da loja</button>` : ''}</div>
         <div class="dp-tres">
           <div class="dp-n compra"><small>Preço de compra</small><b class="num">${custo(id)}</b><span>${custo(id) === 1 ? 'conto' : 'contos'}</span></div>
           <div class="dp-n venda"><small>Preço de venda</small>${na && lib ? `<div class="dp-vp"><button type="button" class="dp-pm" data-p="${id}" data-d="-1" aria-label="baixar preço">−</button><b class="num">${pr}</b><button type="button" class="dp-pm" data-p="${id}" data-d="1" aria-label="subir preço">+</button></div>` : `<b class="num">${pr}</b>`}${na && lib ? `<span class="dp-etq ${etq}">${etq === 'caro' ? 'caro pro povo' : etq === 'barato' ? 'baratinho' : 'preço justo'}</span>` : `<span>${pr === 1 ? 'conto' : 'contos'}</span>`}</div>
@@ -2807,7 +2974,8 @@
           <button type="button" class="prim dp-abre" id="bAbre">${itens.length ? `Fechar a conta · ${tot} contos` : 'Abrir sem comprar nada'}</button>
         </aside>
       </div></div>`, painel.hidden ? '#bAbre' : '#nada');
-    painel.classList.add('dp-painel');
+    if (rolouDp) painel.scrollTop = y0Dp;
+    painel.classList.add('dp-painel'); encaixa();
     painel.onkeydown = ev => { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { const bt = painel.querySelector(`[data-cor="${ev.key === 'ArrowRight' ? 1 : -1}"]:not([disabled])`); if (bt) { ev.preventDefault(); bt.click(); } } };
     efeitoFoco();
     painel.onclick = ev => {
@@ -2902,6 +3070,7 @@
   function abreDia() {
     fecha(); fase = 'expediente'; geraChegadas(); pausado = false; SOM.fx('galo');
     if (S.inaugurar && S.inaugurar.length) setTimeout(inaugura, 900);
+    if (S.dia === 1 && !META.tutVisto) setTimeout(() => tutorial(), 1500);
     const ca = S.hoje.carta && CARTAS.find(c => c.id === S.hoje.carta.id);
     if (ehBarraca() && S.hoje.mare) recado('Jornal', `Maré alta das ${S.hoje.mare}h às ${S.hoje.mare + 2}h: a faixa de areia some e o movimento cai.`);
     if (ca) recado('Cordel', ca.ruim ? `${ca.titulo}: ${ca.bom.toLowerCase()}, mas ${ca.ruim.toLowerCase()}.` : `${ca.titulo}: ${ca.bom.toLowerCase()}.`);
@@ -3061,7 +3230,7 @@
     // linha de miudezas
     const mini = [
       [`<b class="num">${F.atend || 0}</b> atendidos`, ''],
-      F.trocoCerto ? [`<b class="num">${F.trocoCerto}</b> trocos certos${F.comboMax > 1 ? ` · combo ×${F.comboMax}` : ''}`, ''] : null,
+      F.trocoCerto ? [`<b class="num">${F.trocoCerto}</b> trocos certos${F.comboMax > 1 ? ` · ${F.comboMax} seguidos` : ''}`, ''] : null,
       F.gorjeta ? [`<b class="num">+${F.gorjeta}</b> de gorjeta`, 'bom'] : null,
       F.sol ? (F.sol.renda ? [`<b class="num">+${F.sol.renda}</b> de aluguel de guarda-sol${F.sol.clima === 'sol' && !F.sol.choveu ? ' (sol o dia todo)' : ''}`, 'bom'] : [`guarda-sóis fechados: ${F.sol.clima === 'chuva' || F.sol.choveu ? 'choveu' : 'ninguém alugou'}`, '']) : null,
       F.metas != null ? [`<b class="num">${F.metas}/3</b> encomendas`, F.metas === 3 ? 'bom' : ''] : null,
@@ -3107,11 +3276,8 @@
     }, 60);
     const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4">
         <h3>A semana</h3>
-        <div class="cofre"><svg viewBox="0 0 120 90" aria-hidden="true"><defs><clipPath id="cfc"><path d="M20 40c0-18 18-28 42-28s40 10 44 26l8 2v16l-9 3c-3 8-9 13-15 16v10H78v-7H48v7H36v-11c-9-5-16-13-16-26z"/></clipPath></defs>
-          <path d="M20 40c0-18 18-28 42-28s40 10 44 26l8 2v16l-9 3c-3 8-9 13-15 16v10H78v-7H48v7H36v-11c-9-5-16-13-16-26z" fill="#f7d9e3" stroke="#10302b" stroke-width="3"/>
-          <rect x="0" y="${(90 - 80 * cofre).toFixed(1)}" width="120" height="90" fill="#f2c230" clip-path="url(#cfc)" class="cofre-n"/>
-          <path d="M50 12h22" stroke="#10302b" stroke-width="4" stroke-linecap="round"/><circle cx="92" cy="36" r="3" fill="#10302b"/></svg>
-          <div><b class="num">${Math.round(S.caixa)}</b><span>de ${CONTA} pro aluguel de domingo</span><small class="${falta ? '' : 'ok'}">${falta ? `faltam ${Math.round(falta)} · ${dl ? `${dl} ${dl === 1 ? 'dia' : 'dias'} até domingo` : 'vence amanhã!'}` : 'aluguel garantido ✓'}</small></div></div>
+        <div class="cofre"><span class="cofre-pq"><canvas class="cofre-vit" data-vit="porquinho" aria-hidden="true"></canvas></span>
+          <div><b class="num">${Math.round(S.caixa)}</b><span>de ${CONTA} pro aluguel de domingo</span><span class="cofre-bar" aria-hidden="true"><i style="width:${Math.round(cofre * 100)}%"></i></span><small class="${falta ? '' : 'ok'}">${falta ? `faltam ${Math.round(falta)} · ${dl ? `${dl} ${dl === 1 ? 'dia' : 'dias'} até domingo` : 'vence amanhã!'}` : 'aluguel garantido ✓'}</small></div></div>
         <div class="nd-dias" aria-label="Lucro de cada dia da semana">${dias}</div>
         <p class="nd2-semt">Semana: <b class="num ${lucroSem < 0 ? 'neg' : 'pos'}">${sinal(lucroSem)}</b> contos</p>
       </article>`;
@@ -3611,17 +3777,19 @@
   const specFig = id => { const r = RAROS.find(x => x.id === id); return r ? { ...TIPO_SPEC.comum, ...r.spec } : FIXOS[id] ? FIXOS[id].spec : TIPO_SPEC[id]; };
   const nomeFig = id => (ALBUM.flatMap(a => a.figs).find(f => f[0] === id) || [id, id])[1];
   function pagFolhetos() {
-    const vis = META.folhetos || {}, n = CARTAS.filter(c => vis[c.id]).length;
-    const grupo = r => CARTAS.filter(c => c.rar === r).map(c => vis[c.id] ? `<li class="fl-${r}" title="${esc(c.bom)}">${esc(c.titulo)}</li>` : `<li class="fl-${r} falta">???</li>`).join('');
+    const vis = META.lidos || {}, n = CARTAS.filter(c => vis[c.id]).length;
+    const fl = c => vis[c.id]
+      ? `<figure class="fig fl-fig fl-${c.rar}" style="--papel:${c.rar === 'comum' ? '#ece5d2' : c.papel}" title="${esc(c.bom)}"><div class="fig-im"><img src="${arteCarta(c)}" alt=""></div><figcaption><b>${esc(c.titulo)}</b><small>${esc(c.bom)}${vis[c.id] > 1 ? ` · levou ${vis[c.id]} vezes` : ''}</small></figcaption></figure>`
+      : `<figure class="fig falta fl-fig fl-${c.rar}"><div class="fig-im"><span class="fl-q">?</span></div><figcaption><b>???</b><small>Leve da banca pra colar.</small></figcaption></figure>`;
     return `<section class="alb-pg fl-pg"><header><h4>Folhetos de cordel</h4><span class="num">${n}/${CARTAS.length}</span></header>
-      <p class="fl-exp">Cada folheto que aparece na banca fica guardado aqui, de uma partida para outra.</p>
-      ${['mitica', 'rara', 'comum'].map(r => `<h5>${RARIDADE[r].nome}s <small>${CARTAS.filter(c => c.rar === r && vis[c.id]).length}/${CARTAS.filter(c => c.rar === r).length}</small></h5><ul class="fl-l">${grupo(r)}</ul>`).join('')}</section>`;
+      <p class="fl-exp">Só entra aqui o folheto que você levou. Os que ficaram na banca voltam em outros dias.</p>
+      ${['mitica', 'rara', 'comum'].map(r => `<h5>${{ mitica: 'Míticos', rara: 'Raros', comum: 'Comuns' }[r]} <small>${CARTAS.filter(c => c.rar === r && vis[c.id]).length}/${CARTAS.filter(c => c.rar === r).length}</small></h5><div class="alb-figs">${CARTAS.filter(c => c.rar === r).map(fl).join('')}</div>`).join('')}</section>`;
   }
   function abaAlbum() {
     const tot = ALBUM.reduce((a, p) => a + p.figs.length, 0), tem = Object.keys(META.album).length;
     const pag = p => {
       const cheia = paginaCheia(p.id), n = p.figs.filter(f => temFig(f[0])).length;
-      return `<section class="alb-pg${cheia ? ' cheia' : ''}"><header><h4>${esc(p.nome)}</h4><span class="num">${n}/${p.figs.length}</span></header>
+      return `<section class="alb-pg${cheia ? ' cheia' : ''}${p.figs.length > 4 ? ' larga' : ''}"><header><h4>${esc(p.nome)}</h4><span class="num">${n}/${p.figs.length}</span></header>
         <div class="alb-figs">${p.figs.map(([id, nome, txt]) => {
           const ok = temFig(id), src = retratoURL(specFig(id), '+y', 3);
           return `<figure class="fig${ok ? '' : ' falta'}${p.id === 'raros' ? ' rara' : ''}"><div class="fig-im"><img src="${src}" alt=""></div><figcaption><b>${ok ? esc(nome) : '???'}</b><small>${esc(ok ? txt : p.id === 'raros' ? 'Aparece de vez em quando, a partir do 3º dia.' : 'Atenda pra colar.')}</small></figcaption></figure>`;
@@ -3662,20 +3830,23 @@
         <header class="nt-h"><h2>${abaNoite === 'dia' ? `${esc(nomeLoja())} fechou` : TIT_N[abaNoite][0]}</h2><p>${TIT_N[abaNoite][1]}</p></header>
         ${avisos.map(r => `<p class="nt-aviso">${esc(r)}</p>`).join('')}
         <div class="nt-corpo">${corpo}</div>
-        <footer class="nt-pe"><span></span>
+        <footer class="nt-pe"><nav class="pg-nav" hidden aria-label="Páginas"></nav>
           ${prox ? `<button type="button" class="nt-prox" data-aba="${prox[0]}">${prox[1]} <span aria-hidden="true">›</span></button>` : `<button type="button" class="prim nt-prox" id="bDorme2">${fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo)}` : 'Dormir'} <span aria-hidden="true">›</span></button>`}</footer>
       </main>`, '#nada');
     painel.classList.add('nt');
     if (window.VIT) VIT.liga(painel, ehBarraca() ? 'barraca' : 'bodega');
     { const m = painel.querySelector('.nt-main'); if (m && desenhaNoite.aba === abaNoite) m.scrollTop = desenhaNoite.rol || 0; desenhaNoite.aba = abaNoite; if (m) m.onscroll = () => { desenhaNoite.rol = m.scrollTop; }; }
     avisos = [];
+    { const chave = abaNoite + (abaNoite === 'melhorar' ? subMel : ''), pg = () => paginador(painel.querySelector('.nt-corpo'), painel.querySelector('.pg-nav'), chave);
+      pg(); setTimeout(pg, 120); painel.querySelectorAll('.nt-corpo img').forEach(im => { if (!im.complete) im.addEventListener('load', pg, { once: true }); });
+      painel.querySelectorAll('.nt-corpo details').forEach(d => d.addEventListener('toggle', () => setTimeout(pg, 30))); }
     { const fo = painel.querySelector('details.fofo'); if (fo) fo.ontoggle = () => { fofoAberta = fo.open; }; }
     painel.onclick = ev => {
       const g = ev.target.closest('[data-bai]');
       if (g) { bairroSel = g.dataset.bai === 'loja' ? null : g.dataset.bai; if (g.dataset.bai === 'loja') { abaNoite = 'melhorar'; subMel = 'crescer'; } return desenhaNoite(); }
       const b = ev.target.closest('button'); if (!b) return;
       const h = S.hist[S.hist.length - 1];
-      if (b.dataset.aba) { abaNoite = b.dataset.aba; desenhaNoite.rol = 0; }
+      if (b.dataset.aba) { abaNoite = b.dataset.aba; desenhaNoite.rol = 0; for (const k in PAG) if (k.startsWith(abaNoite)) PAG[k] = 0; }
       else if (b.dataset.sub) { subMel = b.dataset.sub; }
       else if (b.dataset.nl) { if (b.dataset.nl === 'dado') S.nomeLoja = sorteiaNome(); else { const v = $('#nlIn').value.trim().replace(/\s+/g, ' '); if (v) { S.nomeLoja = v.slice(0, 28); SOM.fx('compra'); } } }
       else if (b.dataset.cob != null) {
@@ -3823,12 +3994,11 @@
     apaga(); SOM.fase('faliu');
     S.falencias = (S.falencias || 0) + 1; META.vida.falencias++; const ensinou = aprendeMainha();
     const opcoes = HERANCAS.filter(h => !HER.includes(h.id)).sort(() => Math.random() - 0.5).slice(0, 3);
-    abre(`<div class="cordel"><div class="capa"><h3>A peleja de ${esc(JOG.nome)} com a conta da semana</h3><canvas id="xilo"></canvas><small>Folheto nº ${S.falencias} · preço: um conto</small></div>
+    abre(`<div class="cordel"><div class="capa"><h3>A peleja de ${esc(JOG.nome)} com a conta da semana</h3><img id="xilo" class="xilo-img" src="folheto/faliu.png" alt="Xilogravura: o dono da bodega sentado na calçada, rindo de nervoso, com o gato e o cachorro consolando"><small>Folheto nº ${S.falencias} · preço: um conto</small></div>
       <div><h2>Vixe, faliu!</h2><blockquote class="verso">${VERSOS.faliu.join('<br>')}</blockquote>
       ${ensinou.map(x => `<p class="mainha-n"><b>Mainha ensinou:</b> “${esc(x.dito)}” <small>${esc(x.efeito)} Vale para sempre.</small></p>`).join('')}
       <p>Faltaram ${Math.round(S.faltaConta != null ? S.faltaConta : CONTA - S.caixa)} contos para o aluguel. Escolha uma herança para a próxima tentativa:</p>
       <ul class="mel">${opcoes.map(h => `<li><span><b>${h.nome}</b><small>${h.txt}</small></span><button type="button" data-her="${h.id}">Levar</button></li>`).join('')}</ul></div></div>`);
-    xilo($('#xilo'));
     painel.onclick = ev => { const b = ev.target.closest('button'); if (b && b.dataset.her) { HER.push(b.dataset.her); painel.onclick = null; telaInicio(); } };
   }
   async function desenhaCartao(cv2) {
@@ -3845,9 +4015,10 @@
     g.font = '400 15px Figtree, sans-serif'; g.fillText('FOLHETO DA SEMANA Nº ' + num + ' · PREÇO: UM CONTO', Wd / 2, 56);
     g.font = '400 34px "Alfa Slab One", serif'; g.fillText(nomeLoja().length > 22 ? nomeLoja().slice(0, 22) + '…' : nomeLoja(), Wd / 2, 98);
     g.font = '700 17px Figtree, sans-serif'; g.fillText(`de ${JOG.nome || 'Cris'} · semana ${num} · ${ehBarraca() ? 'orla de Cabo Branco' : 'Tambaú'}`, Wd / 2, 126);
-    const tmp = document.createElement('canvas'); xilo(tmp);
+    let tmp = new Image(); tmp.src = 'folheto/semana.png';
+    try { await tmp.decode(); } catch (e) { tmp = document.createElement('canvas'); xilo(tmp); }
     const esc2 = Math.min((Wd - 100) / tmp.width, 260 / tmp.height), iw = tmp.width * esc2, ih = tmp.height * esc2;
-    g.imageSmoothingEnabled = false; g.drawImage(tmp, (Wd - iw) / 2, 146, iw, ih);
+    g.drawImage(tmp, (Wd - iw) / 2, 146, iw, ih);
     let y = 146 + ih + 34;
     const linha = (k, v) => { g.textAlign = 'left'; g.font = '400 18px Figtree, sans-serif'; g.fillText(k, 60, y); g.textAlign = 'right'; g.font = '700 20px Figtree, sans-serif'; g.fillText(v, Wd - 60, y); g.fillRect(60, y + 10, Wd - 120, 1); y += 38; };
     linha('Vendeu na semana', rec + ' contos'); linha('Lucro', luc + ' contos'); linha('Fregueses atendidos', String(at));
@@ -3899,13 +4070,83 @@
   faixa.addEventListener('mouseleave', () => { realce = null; });
   addEventListener('keydown', e => { if (e.key === ' ' && fase === 'expediente' && e.target === document.body) { e.preventDefault(); pausado = !pausado; hud(); } });
 
+  // ===== C. tutorial com Painho: aparece no primeiro dia, dá pra pular e rever pelo menu =====
+  let tutEl = null, tutPausa = false;
+  function passosTut() {
+    const loja = ehBarraca() ? 'a barraca' : 'a bodega';
+    return [
+      [null, `Bom dia, ${filhoA()}!`, `Primeiro dia ${loja === 'a barraca' ? 'na barraca' : 'na bodega'}. Quer que eu te mostre o básico? É um minutinho, e o relógio fica parado enquanto isso.`],
+      ['#palco', 'Essa é a loja', 'O povo chega pela rua, pega o que quer na prateleira e vai pro caixa. Arraste para girar a câmera; a rodinha do mouse dá zoom.'],
+      ['#caixa', 'O caixa', 'Quando alguém chega, o visor mostra o TOTAL e quanto o freguês PAGOU. Clique nas moedas e notas da gaveta até dar o troco, e depois em Entregar.'],
+      ['#faixa', 'As prateleiras', 'A barrinha mostra quanto tem de cada coisa. Esvaziou? Clique no produto e você vai no depósito buscar. Só não deixe o caixa sozinho muito tempo.'],
+      ['#metas', 'Encomendas do dia', 'Três metas pequenas por dia. Cumpriu, ganha um dinheirinho a mais na gaveta.'],
+      ['#agora', 'Na dúvida, olhe aqui', 'O selo Agora diz o que é mais importante naquele momento. Uma coisa de cada vez.'],
+      ['.g-tempo-bt', 'O relógio', 'O dia vai das 6h às 20h. Aqui você pausa e acelera. De noite a gente vê como foi o dia e melhora a loja.'],
+      [null, 'Pronto!', `O resto tu aprende vendendo. Qualquer coisa, o tutorial fica no menu ☰. Bom trabalho, ${filhoA()}!`]
+    ];
+  }
+  function tutorial(forca) {
+    if (fase !== 'expediente' || tutEl) return;
+    if (!forca && (META.tutVisto || S.dia > 1)) return;
+    if (evento || moEntrando || decidindo || $('#inaug')) { setTimeout(() => tutorial(forca), 800); return; }
+    tutPausa = pausado; pausado = true; hud();
+    tutEl = el('div'); tutEl.id = 'tut'; tutEl.setAttribute('role', 'dialog'); tutEl.setAttribute('aria-label', 'Tutorial'); document.body.append(tutEl);
+    let i = 0; const P = passosTut();
+    const mostra = () => {
+      const [sel, tit, txt] = P[i], alvo = sel && $(sel), r = alvo && !alvo.hidden && alvo.getBoundingClientRect();
+      const tem = r && r.width > 0;
+      const ult = i === P.length - 1, prim = i === 0;
+      tutEl.innerHTML = `<div class="tut-luz${tem ? '' : ' sem'}" style="${tem ? `left:${r.left - 8}px;top:${r.top - 8}px;width:${r.width + 16}px;height:${r.height + 16}px` : ''}"></div>
+        <div class="tut-card${tem ? '' : ' meio'}"><img src="${rostoDev(PAIS.painho)}" alt=""><div class="tut-tx"><small>Painho${prim || ult ? '' : ` · ${i} de ${P.length - 2}`}</small><h3>${esc(tit)}</h3><p>${esc(txt)}</p>
+          <div class="tut-bt">${prim ? '<button type="button" class="bt-ter" data-tut="pula">Já sei, pode pular</button><button type="button" class="prim" data-tut="vai">Me mostra, Painho</button>'
+            : ult ? '<button type="button" class="prim" data-tut="fim">Abrir a loja</button>'
+            : '<button type="button" class="bt-ter" data-tut="pula">Pular tutorial</button><button type="button" class="prim" data-tut="vai">Próximo ›</button>'}</div></div></div>`;
+      const c = tutEl.querySelector('.tut-card');
+      if (tem) {   // o cartão fica ao lado do que está iluminado, sem cobrir
+        const cw = c.offsetWidth, ch = c.offsetHeight, m = 16;
+        let x = r.right + m + 8, y = r.top;
+        if (x + cw > innerWidth - m) x = r.left - cw - m - 8;
+        if (x < m) { x = clamp(r.left + r.width / 2 - cw / 2, m, innerWidth - cw - m); y = r.bottom + m + 8; if (y + ch > innerHeight - m) y = r.top - ch - m - 8; }
+        if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.5) { x = r.left + r.width / 2 - cw / 2; y = r.bottom - ch - 24; }
+        c.style.left = clamp(x, m, innerWidth - cw - m) + 'px'; c.style.top = clamp(y, m, innerHeight - ch - m) + 'px';
+      }
+      tutEl.querySelector('.prim').focus({ preventScroll: true });
+    };
+    const fim = () => { META.tutVisto = true; gravaMeta(); tutEl.remove(); tutEl = null; pausado = tutPausa; hud(); };
+    tutEl.onclick = ev => {
+      const b = ev.target.closest('[data-tut]'); if (!b) return; SOM.fx('clique');
+      if (b.dataset.tut === 'pula') { if (i === 0) recado('Painho', 'Tá certo. Se precisar, o tutorial fica no menu ☰.'); return fim(); }
+      if (b.dataset.tut === 'fim') return fim();
+      i++; mostra();
+    };
+    tutEl.onkeydown = ev => { if (ev.key === 'Escape') fim(); };
+    mostra();
+  }
+  // ===== selo "Agora": a coisa mais importante do momento, uma só =====
+  let agoraTxt = '';
+  function agora() {
+    let a = $('#agora');
+    if (fase !== 'expediente' || !S || OPC.dicas === false && S.dia > 3) { if (a) a.hidden = true; return; }
+    if (!a) { a = el('div', null); a.id = 'agora'; a.setAttribute('role', 'status'); $('#palco').append(a); }
+    let t, tom = '';
+    const vazia = naLoja().find(id => !S.prat[id] && S.estoque[id]), acabou = naLoja().find(id => !S.prat[id] && !S.estoque[id]);
+    if (decidindo) { t = 'Decidir o pedido de ' + (decidindo.e && decidindo.e.nome ? decidindo.e.nome.split(' ')[0] : 'quem chegou'); tom = 'quente'; }
+    else if (caixaDe && J.local === 'caixa') { t = caixaDe.etapa === 'paga' ? 'Dar o troco certo' : 'Atender o caixa'; tom = 'quente'; }
+    else if (caixaDe || fila.length && J.local !== 'caixa' && !J.tarefa) { t = 'Voltar ao caixa: tem gente esperando'; tom = 'quente'; }
+    else if (J.tarefa) t = 'Repondo ' + PROD[J.tarefa.id].nome.toLowerCase() + '...';
+    else if (vazia) t = 'Repor ' + PROD[vazia].nome.toLowerCase() + ' na prateleira';
+    else if (acabou) t = 'Acabou ' + PROD[acabou].nome.toLowerCase() + ': amanhã compre no atacado';
+    else t = 'Tudo em ordem. Fique de olho na rua';
+    a.hidden = false; a.className = tom;
+    if (t !== agoraTxt) { agoraTxt = t; a.innerHTML = `<small>Agora</small><b>${esc(t)}</b>`; a.classList.add('muda'); }
+  }
   // ===== laço =====
   let antes = performance.now(), relogio = 0;
   function laco(t) {
     const dt = Math.min(0.1, (t - antes) / 1000); antes = t;
     tick(dt); if (!atualizaMapa()) desenha(); posiciona(); SOM.fase(fase);
     relogio += dt;
-    if (relogio > 0.3) { relogio = 0; desenhaFaixa(); if (fase === 'expediente') { hud(); confereMetas(false); } }
+    if (relogio > 0.3) { relogio = 0; desenhaFaixa(); if (fase === 'expediente') { hud(); confereMetas(false); } agora(); }
     requestAnimationFrame(laco);
   }
   // ===== modo teste: digite "teste" no teclado (ou use window.VFT no console) =====
