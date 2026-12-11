@@ -771,7 +771,7 @@
     const livre = () => b.clientHeight - (g.getBoundingClientRect().top - b.getBoundingClientRect().top) - 12;
     if (livre() < c.offsetHeight) b.classList.add('apertado');
     const resto = b.clientHeight - (g.getBoundingClientRect().top - b.getBoundingClientRect().top) - 12 - (b.querySelector('#bVolta:not([hidden])')?.offsetHeight || 0);
-    const n = Math.max(1, Math.floor((resto + 6) / (c.offsetHeight + 6)));
+    const n = Math.max(1, Math.min(Math.ceil(g.children.length / 2), Math.floor((resto + 6) / (c.offsetHeight + 6))));   // sempre duas colunas cheias antes de empilhar
     if (+g.style.getPropertyValue('--fl') !== n) g.style.setProperty('--fl', n);
     g.classList.add('lado'); temMais(g);
     if (!g._mais) { g._mais = true; g.addEventListener('scroll', () => temMais(g), { passive: true }); }
@@ -2354,7 +2354,13 @@
     if (!box || !nav) return;
     box.style.clipPath = ''; box.querySelectorAll(':scope > .pg-fim').forEach(e => e.remove()); box.scrollTop = 0;
     const alt = box.clientHeight; if (alt < 60) return;
-    for (const l of box.querySelectorAll(LINHAS)) { l.classList.add('pg-linha'); if (!l._mais) { l._mais = true; l.addEventListener('scroll', () => temMais(l), { passive: true }); } l.style.zoom = ''; if (l.offsetHeight > alt - 8) l.style.zoom = Math.max(0.55, (alt - 8) / l.offsetHeight).toFixed(3); arrastavel(l); temMais(l); }
+    for (const l of box.querySelectorAll(LINHAS)) { l.classList.add('pg-linha'); if (!l._mais) { l._mais = true; l.addEventListener('scroll', () => temMais(l), { passive: true }); } l.style.zoom = '';
+      // a linha tenta caber no resto da primeira página (até 70%); se não der, ganha uma página só para ela
+      let t0 = 0, e0 = l; while (e0 && e0 !== box) { t0 += e0.offsetTop; e0 = e0.offsetParent; }
+      const h0 = l.offsetHeight, resto = alt - t0 - 8;
+      if (h0 > resto && resto > 120 && resto / h0 >= 0.55) l.style.zoom = (resto / h0).toFixed(3);
+      else if (h0 > alt - 8) l.style.zoom = Math.max(0.35, (alt - 8) / h0).toFixed(3);   // a linha nunca é cortada entre páginas
+      arrastavel(l); temMais(l); }
     if (box.scrollHeight <= alt + 4) { nav.hidden = true; box.onwheel = null; return; }
     // offsetTop ignora animação de entrada; num elemento com zoom, offsetTop/offsetHeight vêm divididos pelo zoom
     const zm = e => +e.style.zoom || 1;
@@ -2895,6 +2901,8 @@
     const mais = trav.map(m => m === 'casa' ? 'a casa do lado' : MAQ[m] ? `${MAQ[m].nome.toLowerCase()} (${MAQ[m].custo} contos)` : '').filter(Boolean);
     return `${art} ${onde} da sua loja só tem ${n} ${n === 1 ? 'lugar' : 'lugares'}: cada lugar expõe um produto. ${mais.length ? `Para ter mais, compre de noite em <b>Melhorar a loja</b>: ${mais.join(' ou ')}.` : 'Produto que zerou libera o lugar sozinho.'}`;
   }
+  // quantas colunas de corredor: telas largas mostram 3, as outras 2 (no celular, 1)
+  const dpCols = n => innerWidth < 700 ? 1 : innerWidth >= 1800 ? Math.min(3, n) : Math.min(2, n);
   function desenhaPreparo() {
     const h = S.hoje, rolouDp = !painel.hidden && painel.classList.contains('dp-painel'), y0Dp = painel.scrollTop;
     const prev = { sol: 'Sol forte o dia todo', nublado: 'Céu nublado, sem chuva', chuva: 'Chuva no meio do dia' }[h.prev];
@@ -2902,15 +2910,17 @@
     const tot = ORDEM.reduce((a, k) => a + compra[k] * custo(k), 0), sobra = Math.round(S.caixa - tot);
     const corrs = CORR.filter(c => ORDEM.some(id => PROD[id].cat === c));
     if (!corrs.includes(corredor)) corredor = corrs[0];
-    const ci = corrs.indexOf(corredor), prods = ORDEM.filter(id => PROD[id].cat === corredor).sort((a, b) => (liberado(b) - liberado(a)) || (!!vagaDe(b) - !!vagaDe(a)));
-    if (selP && PROD[selP].cat !== corredor) selP = null;
+    const ci = corrs.indexOf(corredor);
+    if (selP && !ORDEM.includes(selP)) selP = null;
     const ICC = ehBarraca() ? { padaria: 'cocada', seco: 'castanha', frio: 'coco', gelado: 'picole', lanche: 'tapioca' } : { padaria: 'pao', seco: 'flocao', frio: 'refri', gelado: 'picole', lanche: 'coxinha' };
-    // lugares na loja deste corredor
-    const todas = VAGAS.filter(v => v.cat === corredor && !v.fixo), ok = todas.filter(vagaOk), usadas = ok.filter(v => S.loja[v.id] && !zerada(v)).length;
-    const trav = [...new Set(todas.filter(v => !vagaOk(v)).map(v => v.precisa))];
-    const lugares = corredor === 'lanche' ? '<span class="dp-lug">Cada lanche vem com a sua máquina</span>'
-      : `<span class="dp-lug" title="Lugares na sua loja para produtos deste corredor">Na sua loja: ${ok.map(v => `<i class="${S.loja[v.id] && !zerada(v) ? 'oc' : ''}"></i>`).join('')}${trav.map(() => '<i class="tr"></i>').join('')} <b>${ok.length ? usadas + ' de ' + ok.length + (ok.length === 1 ? ' lugar' : ' lugares') : 'nenhum lugar ainda'}</b></span>
-        <p class="dp-por">${porQueLugares(corredor, ok.length, trav)}</p>`;
+    // lugares na loja de cada corredor
+    const travDe = c => [...new Set(VAGAS.filter(v => v.cat === c && !v.fixo && !vagaOk(v)).map(v => v.precisa))];
+    const lugaresDe = c => {
+      if (c === 'lanche') return '<span class="dp-lug" title="Cada lanche vem com a sua máquina">cada um com a sua máquina</span>';
+      const todas = VAGAS.filter(v => v.cat === c && !v.fixo), ok = todas.filter(vagaOk), usadas = ok.filter(v => S.loja[v.id] && !zerada(v)).length, trav = travDe(c);
+      return `<span class="dp-lug" title="${esc(porQueLugares(c, ok.length, trav).replace(/<[^>]+>/g, ''))}">${ok.map(v => `<i class="${S.loja[v.id] && !zerada(v) ? 'oc' : ''}"></i>`).join('')}${trav.map(() => '<i class="tr"></i>').join('')} <b>${ok.length ? usadas + ' de ' + ok.length + (ok.length === 1 ? ' lugar' : ' lugares') : 'sem lugar ainda'}</b></span>`;
+    };
+    const prodsDe = c => ORDEM.filter(id => PROD[id].cat === c).sort((a, b) => (liberado(b) - liberado(a)) || (!!vagaDe(b) - !!vagaDe(a)));
     // prateleira
     const item = id => {
       const p = PROD[id], lib = liberado(id), na = !!vagaDe(id), q = compra[id];
@@ -2918,11 +2928,10 @@
         <span class="dp-img"><img src="${icoP(id)}" alt="">${q ? `<b class="dp-q num">${q}</b>` : ''}${!lib ? '<span class="dp-lock">🔒</span>' : ''}</span>
         <span class="dp-et"><span class="dp-nm">${esc(p.nome)}</span><span class="dp-pr"><b class="num">${custo(id)}</b> ${custo(id) === 1 ? 'conto' : 'contos'}</span></span></button>`;
     };
-    const linhas = []; for (let k = 0; k < prods.length; k += 5) linhas.push(prods.slice(k, k + 5));
     // produto em destaque
     let foco = '';
     if (selP) {
-      const id = selP, p = PROD[id], lib = liberado(id), na = !!vagaDe(id), pr = S.preco[id], luc = pr - custo(id), tem = S.prat[id] + S.estoque[id];
+      const id = selP, p = PROD[id], lib = liberado(id), na = !!vagaDe(id), pr = S.preco[id], luc = pr - custo(id), tem = S.prat[id] + S.estoque[id], trav = travDe(p.cat);
       const r = pr / p.justo, etq = r > 1.15 ? 'caro' : r < 0.95 ? 'barato' : 'justo', ont = (S.ontem.vendas || {})[id];
       let acao;
       if (!lib) acao = `<p class="dp-trava"><img src="${icoM(precisaDe(id))}" alt="">Libera de noite com <b>${MAQ[precisaDe(id)].nome}</b> (${MAQ[precisaDe(id)].custo} contos).</p>`;
@@ -2939,7 +2948,7 @@
           <div class="dp-n lucro ${luc > 0 ? 'pos' : 'neg'}"><small>Lucro</small><b class="num">${luc > 0 ? '+' : ''}${luc}</b><span>por unidade</span></div>
         </div>
         <div class="dp-acao">          ${acao}</div></section>`;
-    } else foco = `<section class="dp-foco vazio"><p>Toque num produto da prateleira para ver quanto custa, quanto você ganha e pedir.</p></section>`;
+    }
     // caderneta e caixote
     const itens = ORDEM.filter(k => compra[k]);
     const cad = itens.map(k => `<li><button type="button" class="cd-lixo" data-lixo="${k}" aria-label="Tirar ${esc(PROD[k].nome)} da compra" title="Tirar da compra"></button><span>${compra[k]} ${esc(PROD[k].nome.toLowerCase())}</span><b class="num">${compra[k] * custo(k)}</b></li>`).join('');
@@ -2950,15 +2959,9 @@
         <p class="dp-jornal"><span>${{ sol: '☀', nublado: '☁', chuva: '☂' }[h.prev] || '☁'} ${prev}</span>${ehBarraca() && h.mare ? `<span>🌊 Maré alta ${h.mare}h–${h.mare + 2}h</span>` : ''}<span>📰 ${esc(h.nota)}</span>${ca ? `<span>📜 ${esc(ca.titulo)}</span>` : ''}</p></header>
       <div class="dp-corpo">
         <div class="dp-loja">
-          <nav class="dp-corr" aria-label="Corredores">
-            <button type="button" class="dp-seta" data-cor="-1" ${ci > 0 ? '' : 'disabled'} aria-label="Corredor anterior">‹</button>
-            <div class="dp-corr-t"><img src="${icoP(ICC[corredor])}" alt=""><span><small>Corredor ${ci + 1} de ${corrs.length}</small><b>${CATS[corredor].nome}</b></span></div>
-            <button type="button" class="dp-seta prox" data-cor="1" ${ci < corrs.length - 1 ? '' : 'disabled'} aria-label="Próximo corredor">›</button>
-          </nav>
-          <div class="dp-tabs" role="tablist">${corrs.map(c => `<button type="button" role="tab" aria-selected="${c === corredor}" data-corn="${c}" title="${CATS[c].nome}"><img src="${icoP(ICC[c])}" alt="${CATS[c].nome}"></button>`).join('')}</div>
-          ${lugares}
-          <div class="dp-estante">${linhas.map(l => `<div class="dp-tab">${l.map(item).join('')}</div>`).join('')}</div>
-          ${foco}
+          <div class="dp-corrs" style="--cols:${dpCols(corrs.length)}">${corrs.map((c, j) => `<section class="dp-c" aria-label="${CATS[c].nome}"${j === corrs.length - 1 && corrs.length % dpCols(corrs.length) ? ` style="grid-column:span ${dpCols(corrs.length) - corrs.length % dpCols(corrs.length) + 1}"` : ''}>
+            <header class="dp-ch"><img src="${icoP(ICC[c])}" alt=""><b>${CATS[c].nome}</b>${lugaresDe(c)}</header>
+            <div class="dp-estante"><div class="dp-tab">${prodsDe(c).map(item).join('')}</div></div></section>`).join('')}</div>
         </div>
         <aside class="dp-balcao">
           <div class="dp-seu"><img src="${avatarDamiao()}" alt="Seu Damião"><p class="dp-bal">${esc(falaDamiao(tot))}</p></div>
@@ -2973,14 +2976,16 @@
           <div class="dp-esteira ${itens.length ? '' : 'vazia'}" aria-hidden="true"><div class="et-fila">${esteira || '<em>a esteira tá vazia</em>'}</div><div class="et-borr"><span class="dp-cx"></span></div></div>
           <button type="button" class="prim dp-abre" id="bAbre">${itens.length ? `Fechar a conta · ${tot} contos` : 'Abrir sem comprar nada'}</button>
         </aside>
-      </div></div>`, painel.hidden ? '#bAbre' : '#nada');
+      </div>${foco ? `<div class="dp-modal" data-fecha="1"><div class="dp-mcx" role="dialog" aria-modal="true" aria-label="${esc(PROD[selP].nome)}"><button type="button" class="dp-x" data-fecha="1" aria-label="Fechar">×</button>${foco}<button type="button" class="prim dp-ok" data-fecha="1">${compra[selP] ? 'Pôr no carrinho e voltar' : 'Voltar às prateleiras'}</button></div></div>` : ''}</div>`, painel.hidden ? '#bAbre' : (selP ? '.dp-modal .dp-bt.mais, .dp-modal .dp-ok' : '#nada'));
     if (rolouDp) painel.scrollTop = y0Dp;
     painel.classList.add('dp-painel'); encaixa();
-    painel.onkeydown = ev => { if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { const bt = painel.querySelector(`[data-cor="${ev.key === 'ArrowRight' ? 1 : -1}"]:not([disabled])`); if (bt) { ev.preventDefault(); bt.click(); } } };
+    painel.onkeydown = ev => { if (ev.key === 'Escape' && selP) { selP = null; desenhaPreparo(); return; } if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { const bt = painel.querySelector(`[data-cor="${ev.key === 'ArrowRight' ? 1 : -1}"]:not([disabled])`); if (bt) { ev.preventDefault(); bt.click(); } } };
     efeitoFoco();
     painel.onclick = ev => {
+      if (ev.target.classList.contains('dp-modal')) { selP = null; SOM.fx('clique'); desenhaPreparo(); return; }
       const b = ev.target.closest('button'); if (!b) return; ultFx = null;
-      if (b.dataset.sel) { selP = selP === b.dataset.sel ? null : b.dataset.sel; ultFx = { t: 'sel' }; SOM.fx('clique'); }
+      if (b.dataset.fecha) { const k = selP; selP = null; SOM.fx(compra[k] ? 'moeda' : 'clique'); desenhaPreparo(); const f = k && painel.querySelector(`[data-sel="${k}"]`); if (f) f.focus({ preventScroll: true }); return; }
+      if (b.dataset.sel) { selP = b.dataset.sel; ultFx = { t: 'sel' }; SOM.fx('clique'); }
       else if (b.dataset.cor) { corredor = corrs[clamp(ci + +b.dataset.cor, 0, corrs.length - 1)]; selP = null; }
       else if (b.dataset.corn) { corredor = b.dataset.corn; selP = null; }
       else if (b.dataset.poe) { poeNaLoja(b.dataset.poe); invalidar(); }
@@ -3442,9 +3447,12 @@
       corpo = ord(l).map(cardMel).join('');
     }
     const conta = k => { if (k === 'crescer') return (!S.up.andar && temEra('mercadinho') && S.caixa >= ANDAR ? 1 : 0) + ((ehBarraca() ? !S.up.deck && S.caixa >= DECK : !S.up.casa && S.caixa >= CASA) ? 1 : 0); const l = melhoriasTodas().filter(m => (k === 'maq' ? m.k === 'maq' : m.k === k)); return l.filter(m => !m.tem && m.custo <= S.caixa).length; };
-    return `${heroPonto()}<div class="nm-seg" role="tablist">${segs.map(([k, t, d]) => { const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}"><img class="nm-seg-i" src="${k === 'crescer' ? icoM(ehBarraca() ? 'guardasol' : 'casa') : k === 'maq' ? icoM(ehBarraca() ? 'tapioqueira' : 'freezer') : icoE(k === 'equip' ? 'radio' : 'pintura')}" alt=""><b>${t}${n ? `<i class="num">${n}</i>` : ''}</b><small>${d}</small></button>`; }).join('')}</div>
+    // o que dá pra comprar vem primeiro; o segundo ponto só sobe para o topo quando já pode ser comprado (ou já é seu)
+    const heroAcima = !!S.ponto2 || (temEra('emporio') && S.caixa >= PONTO2);
+    return `${heroAcima ? heroPonto() : ''}<div class="nm-seg" role="tablist">${segs.map(([k, t, d]) => { const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}"><img class="nm-seg-i" src="${k === 'crescer' ? icoM(ehBarraca() ? 'guardasol' : 'casa') : k === 'maq' ? icoM(ehBarraca() ? 'tapioqueira' : 'freezer') : icoE(k === 'equip' ? 'radio' : 'pintura')}" alt=""><b>${t}${n ? `<i class="num">${n}</i>` : ''}</b><small>${d}</small></button>`; }).join('')}</div>
       ${subMel === 'crescer' ? corpo : `<div class="nm-grade">${corpo}</div>`}
-      ${subMel === 'reforma' ? cardNome() : ''}`;
+      ${subMel === 'reforma' ? cardNome() : ''}
+      ${heroAcima ? '' : heroPonto()}`;
   }
   function cardNome() {
     return `<article class="nome-loja"><div class="nl-t"><small class="selo-a">Fachada</small><h3>Nome da loja</h3>
@@ -3837,6 +3845,7 @@
     if (window.VIT) VIT.liga(painel, ehBarraca() ? 'barraca' : 'bodega');
     { const m = painel.querySelector('.nt-main'); if (m && desenhaNoite.aba === abaNoite) m.scrollTop = desenhaNoite.rol || 0; desenhaNoite.aba = abaNoite; if (m) m.onscroll = () => { desenhaNoite.rol = m.scrollTop; }; }
     avisos = [];
+    { const sg = painel.querySelector('.nt-corpo > .nm-seg'); if (sg) painel.querySelector('.nt-corpo').before(sg); }   // as abas de Melhorar ficam fixas em cima, fora das páginas
     { const chave = abaNoite + (abaNoite === 'melhorar' ? subMel : ''), pg = () => paginador(painel.querySelector('.nt-corpo'), painel.querySelector('.pg-nav'), chave);
       pg(); setTimeout(pg, 120); painel.querySelectorAll('.nt-corpo img').forEach(im => { if (!im.complete) im.addEventListener('load', pg, { once: true }); });
       painel.querySelectorAll('.nt-corpo details').forEach(d => d.addEventListener('toggle', () => setTimeout(pg, 30))); }
