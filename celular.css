@@ -557,16 +557,16 @@ body.decidindo #caixa,body.decidindo .base{visibility:hidden}
 #painel .semana .acoes{order:4;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0;padding:0 0 calc(12px + env(safe-area-inset-bottom,0px));border:0}
 #painel .semana .acoes button{min-height:var(--c-acao);border-radius:12px!important;width:100%}
 /* ===== falência: o folheto na tela; heranças em janela ===== */
-#painel .cordel{display:flex!important;flex-direction:column;align-items:center;gap:10px;height:100%;min-height:0;text-align:center;padding:0!important}
-#painel .cordel>div{display:contents}
-#painel .cordel .capa{flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:center;width:100%;padding:10px 12px!important;margin:0!important}
-#painel .cordel .capa h3{font-size:17px;margin:0 0 6px}
-#painel .cordel .capa .xilo-img{flex:1 1 0;min-height:0;width:100%;object-fit:contain}
-#painel .cordel .capa small{font-size:12px}
-#painel .cordel h2{margin:0}
-#painel .cordel .verso{margin:0;font-size:15px;line-height:1.35;border:0;padding:0}
-#painel .cordel .mainha-n{margin:0;width:100%;font-size:13px}
-#painel .cordel .cel-pe{width:100%;margin-top:auto}
+#painel .cordel:not(.nm){display:flex!important;flex-direction:column;align-items:center;gap:10px;height:100%;min-height:0;text-align:center;padding:0!important}
+#painel .cordel:not(.nm)>div{display:contents}
+#painel .cordel:not(.nm) .capa{flex:1 1 0;min-height:0;display:flex;flex-direction:column;align-items:center;width:100%;padding:10px 12px!important;margin:0!important}
+#painel .cordel:not(.nm) .capa h3{font-size:17px;margin:0 0 6px}
+#painel .cordel:not(.nm) .capa .xilo-img{flex:1 1 0;min-height:0;width:100%;object-fit:contain}
+#painel .cordel:not(.nm) .capa small{font-size:12px}
+#painel .cordel:not(.nm) h2{margin:0}
+#painel .cordel:not(.nm) .verso{margin:0;font-size:15px;line-height:1.35;border:0;padding:0}
+#painel .cordel:not(.nm) .mainha-n{margin:0;width:100%;font-size:13px}
+#painel .cordel:not(.nm) .cel-pe{width:100%;margin-top:auto}
 .cel-her ul.mel{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}
 .cel-her ul.mel li{display:grid;gap:8px;justify-items:center;text-align:center;padding:12px;border-radius:12px;background:#fffaf0;box-shadow:inset 0 0 0 2px #10302b}
 .cel-her ul.mel li span{display:grid;gap:2px}
@@ -585,3 +585,226 @@ body.decidindo #caixa,body.decidindo .base{visibility:hidden}
 #tut .tut-bt button{min-height:var(--c-toque);width:100%;border-radius:12px!important}
 #tut .tut-bt button:only-child{grid-column:1/-1}
 #tut .tut-card{display:flex!important;grid-template-columns:none!important;width:auto!important;right:var(--c-m)!important;box-shadow:0 0 0 3px #10302b,0 6px 0 3px #10302b!important}
+
+/* ===== v82 (Gustavo 11/12, testado em 369×690, o tamanho real do celular dele) ===== */
+/* Bairro: o mapa é a tela inteira; sem título, sem a tarja do HUD (só o ☰ flutua); o mapa não gira */
+body.cel-mapa-cheio .topbar{background:transparent;box-shadow:none;pointer-events:none}
+body.cel-mapa-cheio .topbar *{visibility:hidden}
+body.cel-mapa-cheio .topbar #bMenu,body.cel-mapa-cheio .topbar #bMenu *{visibility:visible;pointer-events:auto}
+body.cel-mapa-cheio #painel.nt.nt-celp{top:0;padding-top:0}
+.nt-cel.nt-bairro{gap:0}
+.nt-cel.nt-bairro .nt-corpo{padding:0;overflow:hidden}
+.bairro.bairro-cel{position:relative;flex:1;min-height:0;display:block!important;margin:0;padding:0;gap:0}
+.bairro-cel .mapa-v{position:absolute!important;inset:0;width:100%!important;height:100%!important;aspect-ratio:auto!important;max-height:none!important;border-radius:0!important;box-shadow:none!important;margin:0!important}
+.bairro-cel .mapa-v canvas.m3{width:100%;height:100%;display:block;touch-action:manipulation}
+.bairro-cel .bai-dica{position:absolute;z-index:6;left:50%;bottom:12px;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - 2 * var(--c-m));padding:8px 14px;border-radius:999px;background:#fffaf0e6;box-shadow:0 0 0 2px #10302b;font:600 13.5px/1.3 Figtree,sans-serif;color:#10302b;text-align:center;pointer-events:none}
+.cj-bairro .card-b{display:grid;gap:10px;text-align:center;padding:0;background:none;box-shadow:none}
+.cj-bairro .card-b p{margin:0}
+.cj-bairro .vl-bloco{display:grid;gap:10px;justify-items:center}
+.cj-bairro .vl-bloco .bt-g,.cj-bairro .hp-compra{width:100%;min-height:var(--c-acao);border-radius:12px!important}
+/* janela "Mais" e todas as janelas: nada cortado (sombra dos botões cabe dentro), rola até o último item */
+.cj-c{padding-top:4px;padding-bottom:calc(var(--c-m) + 4px)}
+.cel-mais{padding:2px 4px 4px 0}
+/* Melhorar: abas no meio da faixa (respiro igual em cima e embaixo) */
+#painel.nt .cel-chips{padding:6px 3px!important;align-items:center}
+/* Melhorar: card em pilha limpa; o 3D mora dentro da foto e nunca invade o título; preço ao lado do botão */
+#painel.nt .nm-car .car-it>.nm{display:flex!important;flex-direction:column;gap:8px!important;padding:14px 14px 14px!important;overflow:hidden!important;justify-content:flex-start}
+#painel.nt .nm-car .nm .nm-foto{display:block!important;position:relative;flex:1 1 0!important;min-height:56px!important;max-height:none!important;margin:0!important;overflow:hidden}
+#painel.nt .nm-car .nm .nm-foto .nm-vit{position:absolute;inset:0;top:0;width:100%;height:100%}
+body.com-vit #painel.nt .nm-car .nm-foto:has(.nm-vit) img.ico-g{visibility:hidden}
+#painel.nt .nm-car .nm-t{flex:none;display:grid!important;gap:4px;justify-items:center}
+#painel.nt .nm-car .nm-t h4{margin:0;font-size:20px;line-height:1.1}
+#painel.nt .nm-car .nm-ef{margin:0;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#painel.nt .nm-car .nm-lib{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 6px;align-items:center}
+#painel.nt .nm-car .nm-p{flex:none;margin:0!important;display:grid!important;grid-template-columns:auto 1fr;align-items:center;gap:12px!important;justify-items:stretch;width:100%}
+#painel.nt .nm-car .nm-p .vl-g{margin:0;justify-self:start}
+#painel.nt .nm-car .nm-p .vl-g b{font-size:30px;line-height:1}
+#painel.nt .nm-car .nm-p>:only-child{grid-column:1/-1;justify-self:center}
+#painel.nt .nm-car .nm-lib small{display:none}
+#painel.nt .nm-car .nm-ef{-webkit-line-clamp:2}
+#painel.nt .nm-car .nm-foto img.ico-g{max-height:100%;max-width:100%;object-fit:contain}
+/* REGRA (Gustavo 11/12): nenhum título passa do retângulo de fundo dele; quebra em linhas equilibradas */
+h1,h2,h3,h4,.faixa-pico b,.mo-t,.cj-h h3{max-width:100%;overflow-wrap:break-word;text-wrap:balance}
+.faixa-pico{max-width:calc(100vw - 2 * var(--c-m) - 8px);box-sizing:border-box;padding:10px 18px 8px;text-align:center}
+.faixa-pico b{white-space:normal!important;font-size:22px;line-height:1.1}
+/* encomenda da Zefa: recolhe num selo no canto; tocar abre de novo */
+.enc-nota{max-width:calc(100vw - 2 * var(--c-m))}
+/* partidas salvas: o card inteiro é o botão de continuar */
+.sv[data-sv]{cursor:pointer}
+.sv[data-sv] .sv-go{display:none}
+body.sem-hud .topbar{display:none}
+body.sem-hud #painel{top:0}
+.sv-grade{padding:4px 4px 12px!important;margin-left:-4px!important;margin-right:-4px!important;scroll-padding:4px}
+/* caderneta em janela: a margem vermelha fica na margem, nunca sobre o texto */
+.cj-cad .dp-cad{padding:4px 4px 4px 28px!important}
+.cj-cad .dp-cad::before{left:12px}
+
+/* ===== v83 expediente (Gustavo 11/12): o palco é a tela; a folha só abre quando precisa ===== */
+html.cel-fecha #caixa,html.cel-fecha .base{display:none!important}
+#caixa{padding-top:24px!important;background-image:linear-gradient(#10302b55,#10302b55)!important;background-repeat:no-repeat!important;background-position:center 9px!important;background-size:44px 5px!important}
+.base{padding-top:26px!important;background-image:linear-gradient(#10302b55,#10302b55)!important;background-repeat:no-repeat!important;background-position:center 9px!important;background-size:44px 5px!important}
+html.cel-exp #metas{display:none!important}
+.cel-abas{position:fixed;z-index:24;left:auto!important;right:var(--c-m);bottom:calc(var(--folha) + 12px + env(safe-area-inset-bottom,0px));height:auto;display:flex;flex-direction:column;gap:12px;padding:0;pointer-events:none;transition:bottom .25s cubic-bezier(.2,.8,.2,1)}
+.cel-abas::before{display:none}
+.cel-abas button{pointer-events:auto;position:relative;width:60px;height:60px;min-height:0;margin:0;padding:6px 0 5px;border-radius:16px!important;background:#fffaf0;box-shadow:0 0 0 2px #10302b,0 4px 0 #10302b;display:grid;justify-items:center;align-content:center;gap:3px;color:#10302b;font:inherit}
+.cel-abas svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cel-abas small{font:800 9.5px/1 Figtree,sans-serif;letter-spacing:.01em}
+.cel-abas button[aria-pressed=true]{background:#173a35;color:#f3eee2;box-shadow:0 0 0 2px #10302b,0 1px 0 #10302b;transform:translateY(3px)}
+.cel-abas .dot{position:absolute;top:-9px;right:-9px;min-width:24px;height:24px;margin:0;border-radius:999px;background:#e86a92;color:#fff;font:800 13px/24px Figtree,sans-serif;text-align:center;padding:0 6px;box-shadow:0 0 0 2.5px #fffaf0}
+.cel-abas .dot[hidden]{display:none}
+/* recado: um aviso pequeno no pé, à esquerda dos botões; some sozinho */
+html.cel-exp #recado{top:auto!important;bottom:calc(var(--folha) + 12px + env(safe-area-inset-bottom,0px))!important;left:var(--c-m)!important;right:92px!important;padding:9px 12px!important;font-size:13px!important;line-height:1.3!important;text-align:left!important;border-radius:12px!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;transition:bottom .25s}
+html.cel-exp #recado[hidden]{display:none}
+html.cel-exp #recado b{font-size:12px;margin-right:4px}
+.faixa-pico{display:none!important}
+/* HUD: ☰ sem círculo */
+.topbar #bMenu{background:none!important;box-shadow:none!important;color:#f3eee2!important}
+.topbar #bMenu svg{width:26px;height:26px}
+/* sem botões de casa e de câmera no celular */
+#bVista,.cam-bts{display:none!important}
+/* conquista: pinga no alto e as moedas voam para o dinheiro */
+.ping-meta{position:fixed;z-index:70;left:50%;top:calc(var(--c-hud) + 14px);transform:translate(-50%,-10px) scale(.9);opacity:0;background:var(--am);color:#10302b;border-radius:999px;padding:9px 18px;font:800 15px Figtree,sans-serif;white-space:nowrap;box-shadow:0 0 0 2px #10302b,0 4px 0 #10302b;transition:opacity .25s,transform .3s cubic-bezier(.3,1.5,.5,1);pointer-events:none}
+.ping-meta.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.ping-meta b{margin-left:4px}
+.moeda-voa{position:fixed;z-index:71;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffe98a,#d9a514);box-shadow:0 0 0 1.5px #8a6a10;pointer-events:none;opacity:0;animation:moeda-voa .9s cubic-bezier(.5,0,.7,1) forwards}
+@keyframes moeda-voa{0%{opacity:1;transform:translate(0,0) scale(1)}60%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.6)}}
+.g-grana.festa{animation:pula-gr .5s}
+@keyframes pula-gr{40%{transform:scale(1.18)}}
+/* encomenda recolhida: só a sacola e o tempo */
+.enc-nota .enc-chip{gap:6px;padding:4px 12px 4px 6px}
+.enc-nota .enc-chip svg{width:24px;height:24px}
+.enc-nota .enc-chip b{font:800 14px Figtree,sans-serif}
+/* caixa: sem nome do freguês; a paciência é só a linha do topo, com a cor do humor */
+#caixa .freg .quem,#caixa .freg .hum{display:none!important}
+#caixa .freg:has(.h-meio) .pac>i{background:#e0a21c!important}
+#caixa .freg:has(.h-ruim) .pac>i{background:#d9482b!important}
+/* pagou trocado (só Receber): as notas da gaveta não servem, saem da frente do botão */
+#caixa .maq:has(.teclas > button:only-child) .gaveta{display:none!important}
+/* ===== v83 etiqueta de preço (Atacado e ficha do produto) ===== */
+.etq-preco{position:relative;align-self:center;display:grid;grid-template-columns:48px minmax(92px,auto) 48px;align-items:center;gap:8px;margin:0 auto;padding:8px 10px 8px 30px;background:#f6d27a;border-radius:8px 22px 22px 8px;box-shadow:0 0 0 2px #10302b,0 4px 0 #10302b;color:#10302b}
+.etq-preco::before{content:"";position:absolute;left:11px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:#fffaf0;box-shadow:inset 0 0 0 2px #10302b}
+.etq-preco::after{content:"";position:absolute;left:-14px;top:50%;width:16px;height:2px;background:#10302b;transform:rotate(-20deg)}
+.etq-preco.caro{background:#f0a3a3}.etq-preco.barato{background:#bfe3a8}
+.etq-bt{width:48px;height:48px;min-height:0;padding:0;border-radius:12px!important;background:#fffaf0!important;box-shadow:0 0 0 2px #10302b,0 3px 0 #10302b!important;font:800 24px/1 Figtree,sans-serif;color:#10302b;display:grid;place-items:center}
+.etq-bt:active{transform:translateY(2px);box-shadow:0 0 0 2px #10302b,0 1px 0 #10302b!important}
+.etq-v{display:grid;justify-items:center;line-height:1}
+.etq-v b{font:800 36px/1 Figtree,sans-serif;font-variant-numeric:tabular-nums}
+.etq-v small{font:800 11.5px Figtree,sans-serif;margin-top:3px;white-space:nowrap}
+/* ===== v83 ficha do produto no expediente: sem ícone, texto à esquerda, ✕ fora, grade ===== */
+#pop{overflow:visible!important;display:grid!important;gap:10px;padding:16px!important;border-radius:16px!important}
+#pop[hidden]{display:none!important}
+#pop .x-fora{position:absolute;top:-54px;right:0;width:44px;height:44px;min-height:0;padding:0;border-radius:50%!important;background:#fffaf0!important;box-shadow:0 0 0 2px #10302b,0 3px 0 #10302b!important;font:800 18px Figtree,sans-serif;color:#10302b;display:grid;place-items:center}
+#pop .pp-cab{text-align:left;display:grid;gap:2px}
+#pop .pp-cab h4{margin:0;font:700 22px/1.1 "Pixelify Sans",Figtree,sans-serif}
+#pop .pp-cab small{font:600 13px Figtree,sans-serif;color:#4d5a5d}
+#pop .pp-duas{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#pop .pp-duas button,#pop .pp-placa{min-height:60px;border-radius:12px!important;display:grid;align-content:center;justify-items:center;gap:2px;font:800 16px Figtree,sans-serif;padding:6px 8px}
+#pop .pp-duas small,#pop .pp-placa small{font:600 12px Figtree,sans-serif;opacity:.9}
+#pop .pp-placa{width:100%;min-height:52px;background:#fffaf0;color:#10302b;box-shadow:0 0 0 2px #10302b,0 3px 0 #10302b}
+#pop .pp-placa[aria-pressed=true]{background:#173a35;color:#f3eee2}
+#pop .pp-rot,.dp-rot{font:800 12px Figtree,sans-serif;color:#4d5a5d;text-align:center;margin-top:2px}
+#pop .mini{margin:0;text-align:center;font-size:12.5px}
+/* ===== v83 atacado no celular ===== */
+.dp-cats{background:#e9dfc3;margin:0 calc(-1 * var(--c-m))!important;padding:8px var(--c-m)!important;grid-auto-columns:minmax(76px,max-content)!important}
+.dp-cats button{background:transparent!important;box-shadow:none!important;color:#4d5a5d;min-height:62px}
+.dp-cats button[aria-selected=true]{background:#fff!important;color:#10302b;box-shadow:inset 0 0 0 2px #10302b!important}
+.dp-cel .dp-mcx{overflow:visible!important;position:relative;display:flex!important;flex-direction:column;gap:12px}
+.dp-cel .dp-x{position:absolute!important;top:-56px!important;right:var(--c-m)!important;left:auto!important;width:44px!important;height:44px!important;border-radius:50%!important;background:#fffaf0!important;box-shadow:0 0 0 2px #10302b,0 3px 0 #10302b!important;font:800 18px Figtree,sans-serif!important;display:grid;place-items:center;padding:0!important;margin:0!important}
+.dp-foco-cel{display:flex!important;flex-direction:column;align-items:stretch;gap:10px;text-align:center}
+.dp-foco-cel h3{margin:0;font:700 26px/1.05 "Pixelify Sans",Figtree,sans-serif}
+.dp-foco-cel .dp-meta{margin:0;font:600 13.5px Figtree,sans-serif;color:#4d5a5d}
+.dp-foco-cel .per{color:#b5731a;font-weight:800}
+.dp-conta{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;align-items:center;background:#f3eee2;border-radius:14px;padding:10px 6px}
+.dp-conta>div{display:grid;justify-items:center;line-height:1}
+.dp-conta b{font:800 30px/1 Figtree,sans-serif;font-variant-numeric:tabular-nums}
+.dp-conta small{font:700 12px Figtree,sans-serif;color:#4d5a5d;margin-top:4px}
+.dp-conta i{font-style:normal;font:800 18px Figtree,sans-serif;color:#4d5a5d}
+.dp-conta .pos b{color:#1e7a4a}.dp-conta .neg b{color:#d9482b}
+.dp-foco-cel .dp-acao{display:grid;gap:8px}
+.dp-foco-cel .dp-qtd{display:grid!important;grid-template-columns:56px 1fr 56px;align-items:center;gap:10px;width:100%}
+.dp-foco-cel .dp-bt{width:56px!important;height:56px!important;min-height:0!important;border-radius:50%!important;font:800 26px Figtree,sans-serif!important;padding:0!important}
+.dp-foco-cel .dp-qn{display:grid;justify-items:center;line-height:1}
+.dp-foco-cel .dp-qn b{font:800 34px/1 Figtree,sans-serif}
+.dp-foco-cel .dp-qn small{font:700 12px Figtree,sans-serif;color:#4d5a5d;margin-top:3px}
+.dp-foco-cel .dp-resumo{margin:0;font-size:13px}
+.dp-cel .dp-ok{width:100%;min-height:var(--c-acao);border-radius:12px!important;margin-top:4px}
+.dp-tira-l{align-self:center;background:none!important;box-shadow:none!important;min-height:40px;padding:0 12px;color:#b3261e;font:800 14px Figtree,sans-serif;text-decoration:underline;text-underline-offset:3px}
+html.cel-pop .base,html.cel-pop #caixa{display:none!important}
+html.cel-pop #pop{bottom:calc(12px + env(safe-area-inset-bottom,0px))!important}
+html.cel-pop .cel-abas{display:none}
+/* ===== v83 noite "Dia": resumo com lucro + saldo e gráfico; blocos em grade 2×N que abrem janela ===== */
+.nt-pe #bDorme{flex:1 1 auto}
+.nt-cel.nt-dia .nt-corpo{-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.nt-dia .nd2{gap:12px}
+.nd3-res{flex:none;display:grid;gap:6px;padding:14px 14px 8px;border-radius:16px;background:#fffaf0;box-shadow:inset 0 0 0 2px #10302b}
+.nd3-nums{display:grid;grid-template-columns:1fr 2px 1fr;align-items:center}
+.nd3-nums>div{display:grid;justify-items:center;gap:2px;text-align:center}
+.nd3-nums>i{align-self:stretch;background:#10302b1f;border-radius:2px}
+.nd3-nums b{font:800 34px/1 Figtree,sans-serif;font-variant-numeric:tabular-nums;color:#10302b;letter-spacing:-.5px}
+.nd3-nums b.pos{color:#2f7d3b}.nd3-nums b.neg{color:#c0392b}
+.nd3-nums small{font:700 13px Figtree,sans-serif;color:#4d5a5d}
+.gs svg{display:block;width:100%;height:112px;overflow:visible}
+.gs-linha{fill:none;stroke:#2f7d3b;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.gs-area{fill:url(#gsA)}
+.gs-zero{stroke:#c0392b;stroke-width:1;stroke-dasharray:4 4;opacity:.5;vector-effect:non-scaling-stroke}
+.gs-p{fill:#fffaf0;stroke:#2f7d3b;stroke-width:2;vector-effect:non-scaling-stroke}
+.gs-t{font:700 11px Figtree,sans-serif;fill:#4d5a5d;text-anchor:middle}
+.gs-t.hoje{fill:#10302b;font-weight:800}
+.gs-moeda circle{fill:#f2c230;stroke:#10302b;stroke-width:2;vector-effect:non-scaling-stroke}
+.gs-moeda .gs-m2{fill:none;stroke:#b8860b;stroke-width:1.5}
+.nd3-grade{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.nd3-t{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"i k" "b b" "s s";align-items:center;column-gap:8px;row-gap:4px;padding:12px 14px;min-height:104px;border-radius:16px!important;background:#fffaf0;box-shadow:inset 0 0 0 2px #10302b;text-align:left;color:#10302b}
+.nd3-t:active{transform:translateY(1px);box-shadow:inset 0 0 0 2px #10302b,inset 0 2px 0 4px #10302b14}
+.nd3-t svg{grid-area:i;width:22px;height:22px;fill:none;stroke:#10302b;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.nd3-k{grid-area:k;font:800 14px/1.15 Figtree,sans-serif;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nd3-t b{grid-area:b;font:800 24px/1.05 Figtree,sans-serif;font-variant-numeric:tabular-nums;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nd3-t small{grid-area:s;font:600 12.5px/1.25 Figtree,sans-serif;color:#4d5a5d;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nd3-t.nd3-contas{background:none;box-shadow:inset 0 0 0 2px #10302b40}
+.nd3-grade>.nd3-t:last-child:nth-child(odd){grid-column:1/-1;min-height:72px;grid-template-areas:"i k b" "s s s";grid-template-columns:auto 1fr auto}
+.cj-bloco .nd3-j{display:block}
+.cj-bloco .nd2-b{background:none!important;box-shadow:none!important;padding:0!important;margin:0!important;animation:none!important;opacity:1!important;transform:none!important;border:0!important}
+.cj-bloco .gv,.cj-bloco .pra{grid-template-columns:1fr!important;gap:8px}
+.cj-bloco .gv-op{display:none}
+.mae-pop{display:grid;justify-items:center;gap:12px;text-align:center;padding:4px 0 6px}
+.mae-pop img{width:96px;height:96px;border-radius:50%;object-fit:cover;object-position:top;box-shadow:0 0 0 3px #10302b;background:#f6e7c8}
+.mae-bal{position:relative;padding:12px 16px;border-radius:16px;background:#f6e7c8}
+.mae-bal::before{content:"";position:absolute;top:-8px;left:50%;margin-left:-8px;border:8px solid transparent;border-top:0;border-bottom-color:#f6e7c8}
+.mae-bal q{display:block;font:800 17px/1.3 Figtree,sans-serif}
+.mae-bal p{margin:6px 0 0;font:600 15px/1.4 Figtree,sans-serif;color:#2b3f3c}
+/* ===== v83 Melhorar: o card do meio com os vizinhos espiando (só aqui), setas ao lado, sem "1 de N", foto maior ===== */
+.nm-car .car{position:relative;gap:0}
+.nm-car .car-trilho{padding:0 11%;scroll-padding:0 11%;margin:0 calc(-1 * var(--c-m))}
+.nm-car .car-it{flex:0 0 100%;min-width:0;padding:6px 5px 10px;transition:opacity .25s,transform .25s}
+.nm-car .car-it:not(.on){opacity:.45;transform:scale(.94)}
+.nm-car .car-nav{position:absolute;inset:0;pointer-events:none;display:block}
+.nm-car .car-n{display:none}
+.nm-car .car-s{position:absolute;top:38%;transform:translateY(-50%);pointer-events:auto;z-index:3;width:40px;height:40px;border-radius:999px!important;box-shadow:0 2px 0 #0003!important;font-size:24px}
+.nm-car .car-s[data-cs="-1"]{left:calc(-1 * var(--c-m) + 6px)}
+.nm-car .car-s[data-cs="1"]{right:calc(-1 * var(--c-m) + 6px)}
+.nm-car .car-s:disabled{opacity:0;pointer-events:none}
+#painel.nt .nm-car .nm .nm-foto{flex:1 1 0!important;min-height:90px!important}
+#painel.nt .nm-car .nm-p{align-items:center}
+#painel.nt .nm-car .nm-p{grid-template-columns:auto minmax(0,1fr)!important;gap:10px!important}
+#painel.nt .nm-car .nm-p .bt-g{min-width:0;padding:0 10px!important;white-space:nowrap}
+#painel.nt .nm-car .nm-p .vl-g b{font-size:28px}
+/* ===== v83 partidas salvas: carrossel de uma partida por vez, setas nas laterais a meia altura, "Novo jogo" embaixo ===== */
+#painel:has(.sv-car){display:flex;flex-direction:column}
+#painel .cabe:has(.sv-car),#painel:has(.sv-car)>div:has(.sv-car){display:flex;flex-direction:column;flex:1;min-height:0}
+.sv-car{flex:1;min-height:0;display:flex;flex-direction:column;margin:0 calc(-1 * var(--c-m))}
+.sv-car .car{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.sv-car .car-it{padding:10px 30px 16px}
+.sv-car .car-it>.sv{aspect-ratio:auto;grid-template-rows:minmax(0,1fr) auto;height:100%;max-height:520px;width:100%;align-self:center}
+.sv-car .sv-info{padding:14px 18px 16px;justify-items:center;text-align:center}
+.sv-car .sv-info h3{font-size:26px}
+.sv-car .sv-num{width:100%;justify-items:center}
+.sv-car .sv-num div{justify-items:center}
+.sv-car .sv-meta{display:block;white-space:normal;margin:4px 0 0!important}
+.sv-car .sv-nova{height:100%;max-height:520px}
+.sv-car .car-nav{position:absolute;inset:0;pointer-events:none;display:block}
+.sv-car .car-n{display:none}
+.sv-car .car-s{position:absolute;top:50%;transform:translateY(-50%);pointer-events:auto;z-index:3;width:44px;height:44px;border-radius:999px!important;box-shadow:0 2px 0 #0003!important}
+.sv-car .car-s[data-cs="-1"]{left:6px}
+.sv-car .car-s[data-cs="1"]{right:6px}
+.sv-car .car-s:disabled{opacity:0;pointer-events:none}
+.sv-cta{flex:none;width:100%;min-height:var(--c-acao);border-radius:12px!important;font-size:17px;margin:4px 0 var(--c-m)}
+.sv-car .car-it>.sv-nova{grid-template-rows:none;align-content:center;gap:12px}

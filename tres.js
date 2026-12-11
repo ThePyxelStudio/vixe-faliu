@@ -320,7 +320,20 @@ const T3D = (() => {
       const [r, up] = eixos2(), k = 2 * raio / st.zoom / W;
       for (let i = 0; i < 3; i++) { const d = (-r[i] * dx + up[i] * dy) * k; st.panAlvo[i] += d; st.pan[i] += d; }
     }
-    return { usa, desenha, tela, zoomEm, arrasta, gira: p => { st.azAlvo += p; }, giraLivre: d => { st.azAlvo += d; st.az += d; }, normal: () => { st.azAlvo = Math.PI / 4 + Math.round((st.azAlvo - Math.PI / 4) / (2 * Math.PI)) * 2 * Math.PI; st.zoomAlvo = 1; st.panAlvo = [0, 0, 0]; }, st };
+    // enquadra(pts, W, H, folga): zoom e centro para que esses pontos encham a tela (o mapa do celular, que não se mexe)
+    function enquadra(pts, W, H, folga = 0.25, sobe = 0) {
+      if (!bb || !pts.length) return;
+      const [dx, dy] = dir(), n = Math.hypot(dx, dy), rx = -dy / n, ry = dx / n, up = [-Math.sin(st.el) * Math.cos(st.az), -Math.sin(st.el) * Math.sin(st.az), Math.cos(st.el)];
+      const hh = ([x, y]) => x * rx + y * ry, vv = ([x, y, z]) => x * up[0] + y * up[1] + z * up[2];
+      let hl = 1e9, hr = -1e9, vl = 1e9, vr = -1e9;
+      for (const p of pts) { const h = hh(p), v = vv(p); hl = Math.min(hl, h); hr = Math.max(hr, h); vl = Math.min(vl, v); vr = Math.max(vr, v); }
+      const r0 = raioPara(W, H), hw = Math.max(4, (hr - hl) / 2) * (1 + folga), hv = Math.max(4, (vr - vl) / 2) * (1 + folga);
+      const z = Math.min(4, Math.max(1, Math.min(r0 / hw, r0 * H / W / hv)));
+      const A0 = [(bb[0] + bb[3]) / 2, (bb[1] + bb[4]) / 2, bb[5] * 0.3], dh = (hl + hr) / 2 - hh(A0), dv = (vl + vr) / 2 + sobe * hv - vv(A0);
+      const pan = [-rx * dh + up[0] * dv, -ry * dh + up[1] * dv, up[2] * dv];
+      st.zoom = st.zoomAlvo = z; st.pan = pan.slice(); st.panAlvo = pan.slice();
+    }
+    return { usa, desenha, tela, zoomEm, arrasta, enquadra, gira: p => { st.azAlvo += p; }, giraLivre: d => { st.azAlvo += d; st.az += d; }, normal: () => { st.azAlvo = Math.PI / 4 + Math.round((st.azAlvo - Math.PI / 4) / (2 * Math.PI)) * 2 * Math.PI; st.zoomAlvo = 1; st.panAlvo = [0, 0, 0]; }, st };
   }
 
   // ===== câmera =====

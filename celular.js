@@ -25,7 +25,7 @@ window.CEL = (() => {
     const tr = c.querySelector('.car-trilho'), its = [...tr.children], n = its.length;
     const st = { i: Math.max(0, Math.min(n - 1, op.i || 0)), n };
     c._car = st;
-    const larg = () => tr.clientWidth || 1;
+    const larg = () => (its[0] && its[0].offsetWidth) || tr.clientWidth || 1;
     const pinta = () => {
       const nb = c.querySelector('.car-n b'); if (nb) nb.textContent = st.i + 1;
       const [a, b] = c.querySelectorAll('.car-s'); if (a) a.disabled = st.i === 0; if (b) b.disabled = st.i === n - 1;

@@ -854,14 +854,23 @@
   }
   // ===== celular: a folha de baixo do expediente, com duas abas (Caixa · Prateleiras) =====
   // sem freguês ela fica em espiada; quando alguém vem pagar, volta sozinha para o Caixa. O palco termina onde a folha começa (--folha)
-  let celAba = 'caixa', celPend = 0, celUlt;
+  // v83 (Gustavo 11/12): o palco ocupa a tela toda; a folha só abre com freguês no caixa ou quando você toca num dos dois botões quadrados
+  let celAba = null, celPend = 0, celUlt;
   const celAbas = (() => {
-    const n = el('nav', 'cel-abas'); n.setAttribute('role', 'tablist'); n.setAttribute('aria-label', 'Folha do expediente'); n.hidden = true;
-    n.innerHTML = '<button type="button" role="tab" data-ca="caixa">Caixa</button><button type="button" role="tab" data-ca="prat">Prateleiras<b class="num"></b></button>';
+    const n = el('nav', 'cel-abas'); n.setAttribute('aria-label', 'Caixa e prateleiras'); n.hidden = true;
+    n.innerHTML = `<button type="button" data-ca="caixa" aria-label="Caixa" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/></svg><small>Caixa</small><b class="dot num" hidden></b></button>`
+      + `<button type="button" data-ca="prat" aria-label="Prateleiras" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18"/><rect x="5" y="7" width="4" height="5" rx="1"/><rect x="11" y="8" width="3.5" height="4" rx="1"/><rect x="7" y="14" width="4" height="5" rx="1"/><rect x="14" y="14.5" width="4" height="4.5" rx="1"/></svg><small>Prateleiras</small><b class="dot num" hidden></b></button>`;
     document.body.append(n);
-    n.onclick = ev => { const b = ev.target.closest('[data-ca]'); if (b) { celAba = b.dataset.ca; celFolha(); } };
+    n.onclick = ev => { const b = ev.target.closest('[data-ca]'); if (b) { celAba = celAba === b.dataset.ca ? null : b.dataset.ca; celFolha(); } };
     return n;
   })();
+  // arrastar a folha para baixo (pela borda de cima) recolhe; tocar na alcinha também
+  const celArrasta = alvo => {
+    let y0 = null;
+    alvo.addEventListener('pointerdown', ev => { if (!CEL.on() || !celAba) return; const r = alvo.getBoundingClientRect(); if (ev.clientY - r.top < 44) y0 = ev.clientY; });
+    alvo.addEventListener('pointerup', ev => { if (y0 == null) return; const dy = ev.clientY - y0; y0 = null; if (dy > 36 || Math.abs(dy) < 6 && ev.target === alvo) { celAba = null; celFolha(); } });
+    alvo.addEventListener('pointercancel', () => { y0 = null; });
+  };
   const acabando = () => S ? naLoja().filter(k => (S.prat[k] || 0) <= 1).length : 0;
   function celFolha() {
     celPend = 0; const R = document.documentElement;
@@ -869,17 +878,22 @@
     const exp = fase === 'expediente';
     R.classList.toggle('cel-exp', exp); celAbas.hidden = !exp;
     if (!exp) { R.style.setProperty('--folha', '0px'); R.classList.remove('cel-prat', 'cel-cx'); return; }
-    // Gustavo 11/12: a folha troca sozinha. Freguês no caixa = troco; sem freguês = prateleiras
-    if (caixaDe !== celUlt) celAba = caixaDe ? 'caixa' : 'prat';
+    // freguês chegou no caixa = a gaveta do caixa abre sozinha; foi embora = ela recolhe
+    if (caixaDe !== celUlt) { if (caixaDe) { celAba = 'caixa'; if (aberto) { aberto = null; ultimaFaixa = ''; desenhaFaixa(); } } else if (celAba === 'caixa') celAba = null; }
     celUlt = caixaDe;
-    R.classList.toggle('cel-prat', celAba === 'prat'); R.classList.toggle('cel-cx', !!caixaDe);
-    celAbas.querySelectorAll('[data-ca]').forEach(b => b.setAttribute('aria-selected', b.dataset.ca === celAba));
-    const n = acabando(), nb = celAbas.querySelector('b'); nb.textContent = n ? ' ' + n : ''; nb.classList.toggle('alerta', n > 0);
-    const sh = celAba === 'prat' ? $('.base') : cxEl, h = sh && sh.offsetHeight;
-    if (h) R.style.setProperty('--folha', h + 'px');
+    R.classList.toggle('cel-prat', celAba === 'prat'); R.classList.toggle('cel-cxab', celAba === 'caixa'); R.classList.toggle('cel-fecha', !celAba); R.classList.toggle('cel-cx', !!caixaDe);
+    celAbas.querySelectorAll('[data-ca]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ca === celAba));
+    const n = acabando(), [dc, dp] = celAbas.querySelectorAll('.dot');
+    dc.hidden = !(caixaDe && celAba !== 'caixa'); dc.textContent = '1';
+    dp.hidden = !(n && celAba !== 'prat'); dp.textContent = n;
+    // ficha de um produto aberta: ela toma o lugar da folha (uma coisa por vez)
+    const fichaOn = !!aberto && !pop.hidden; R.classList.toggle('cel-pop', fichaOn);
+    const sh = fichaOn ? pop : celAba === 'prat' ? $('.base') : celAba === 'caixa' ? cxEl : null, h = sh ? sh.offsetHeight + (fichaOn ? 12 : 0) : 0;
+    R.style.setProperty('--folha', h + 'px');
   }
   const pedeFolha = () => { if (!celPend) celPend = requestAnimationFrame(celFolha); };
   new ResizeObserver(pedeFolha).observe(cxEl); new ResizeObserver(pedeFolha).observe($('.base'));
+  celArrasta(cxEl); celArrasta($('.base'));
   CEL.muda(pedeFolha);
   // cruzou os 600 px (girou o tablet, redimensionou a janela): redesenha a tela de agora no outro jeito
   CEL.muda(() => {
@@ -1304,6 +1318,7 @@
     const vazias = naLoja().filter(id => S.prat[id] <= 2).length;
     recado('Painho', `${pk.nome} chegando! Vem umas ${pk.n} pessoas de uma vez.${vazias ? ' Repõe o que está acabando agora, que depois não dá tempo.' : ' Fica no caixa.'}`);
     const f = el('div', 'faixa-pico'); f.innerHTML = `<b>${esc(pk.nome)}</b><small>em 20 minutos</small>`; $('#palco').append(f);
+    if (CEL.on()) recado('Daqui a 20 min', pk.nome);
     SOM.fx('galo'); setTimeout(() => f.remove(), 4200);
   }
   // aluguel de guarda-sol na areia: 36 contos no sol (4 aluguéis de 9), 18 nublado, nada com chuva; cada aluguel aparece na hora
@@ -1487,7 +1502,7 @@
     const [quem, txt] = filaRec.shift(); recAtivo = true;
     r.textContent = ''; r.dataset.txt = txt; r.append(el('b', null, quem), el('span', null, txt)); r.hidden = false; r.classList.remove('entra'); void r.offsetWidth; r.classList.add('entra');
     if (filaRec.length) r.append(el('small', 'rec-mais', `+${filaRec.length}`));
-    clearTimeout(recadoT); recadoT = setTimeout(someRecado, filaRec.length ? 5000 : 7000);
+    clearTimeout(recadoT); recadoT = setTimeout(someRecado, CEL.on() ? 3800 : filaRec.length ? 5000 : 7000);
   }
   function someRecado() { const r = $('#recado'); r.hidden = true; r.dataset.txt = ''; clearTimeout(recadoT); recadoT = setTimeout(proxRecado, 350); }
   $('#recado').addEventListener('click', someRecado);
@@ -1529,19 +1544,27 @@
     if (h !== ultimaFaixa) { faixa.innerHTML = h; ultimaFaixa = h; }
     desenhaPop();
   }
+  // etiqueta de preço (Gustavo 11/12): o preço de venda mora numa etiqueta de papel, diferente do − / + da quantidade
+  const etqTxt = e => e === 'caro' ? 'caro pro povo' : e === 'barato' ? 'baratinho' : 'preço justo';
+  const etiqueta = (pr, etq, menos, mais) => `<div class="etq-preco ${etq}"><button type="button" class="etq-bt" ${menos} aria-label="Baixar o preço">−</button><span class="etq-v"><b class="num">${pr}</b><small>${etqTxt(etq)}</small></span><button type="button" class="etq-bt" ${mais} aria-label="Subir o preço">+</button></div>`;
   let ultimoPop = '';
   function desenhaPop() {
-    if (!aberto || fase !== 'expediente') { pop.hidden = true; ultimoPop = ''; return; }
+    if (!aberto || fase !== 'expediente') { if (!pop.hidden) { pop.hidden = true; pedeFolha(); } ultimoPop = ''; return; }
     const id = aberto, p = PROD[id], rz = S.preco[id] / p.justo, etq = rz > 1.15 ? 'caro' : rz < 0.95 ? 'barato' : 'justo';
     const un = custo(id) + 2;
-    const h = `<div class="cab"><b>${p.nome}</b><button type="button" class="x" data-pop="fecha" aria-label="Fechar">×</button></div>
+    const h = CEL.on() ? `<button type="button" class="x x-fora" data-pop="fecha" aria-label="Fechar">✕</button>
+      <div class="pp-cab"><h4>${p.nome}</h4><small>${S.prat[id]} de ${PRAT} na prateleira · ${S.estoque[id] ? S.estoque[id] + ' no depósito' : 'depósito vazio'}</small></div>
+      <div class="pp-duas"><button type="button" class="prim" data-pop="repor" ${!S.estoque[id] || S.prat[id] >= PRAT || J.tarefa ? 'disabled' : ''}>Repor<small>${S.prat[id] >= PRAT ? 'prateleira cheia' : S.estoque[id] ? 'tem ' + S.estoque[id] + ' no depósito' : 'depósito vazio'}</small></button><button type="button" class="prim" data-pop="enc" ${S.enc || S.caixa < un * 6 ? 'disabled' : ''}>Pedir mais<small>${S.enc ? 'já tem pedido' : `6 por ${un * 6}`}</small></button></div>
+      <button type="button" class="pp-placa" data-pop="placa" aria-pressed="${emPromo(id)}" ${!emPromo(id) && (S.promos || []).length >= 2 ? 'disabled' : ''}>${emPromo(id) ? 'Tirar a placa da calçada' : 'Anunciar na calçada'}<small>${(S.promos || []).length} de 2 placas</small></button>
+      <span class="pp-rot">Preço de venda</span>${etiqueta(S.preco[id], etq, 'data-pop="p-"', 'data-pop="p+"')}
+      ${S.enc ? `<p class="mini">Seu Damião traz ${S.enc.qtd} de ${PROD[S.enc.id].nome.toLowerCase()} ~${hora(S.enc.chega)}</p>` : ''}` : `<div class="cab"><b>${p.nome}</b><button type="button" class="x" data-pop="fecha" aria-label="Fechar">×</button></div>
       <button type="button" class="prim larga" data-pop="repor" ${!S.estoque[id] || S.prat[id] >= PRAT || J.tarefa ? 'disabled' : ''}>Repor prateleira <small>${S.estoque[id] ? 'tem ' + S.estoque[id] + ' no depósito' : 'depósito vazio'}</small></button>
       <div class="lin"><span>Preço</span><span class="pm"><button type="button" data-pop="p-" aria-label="baixar">−</button><b class="num">${S.preco[id]}</b><button type="button" data-pop="p+" aria-label="subir">+</button></span><small class="${etq}">${etq}</small></div>
       <div class="lin"><span>Encomenda urgente</span><button type="button" data-pop="enc" ${S.enc || S.caixa < un * 6 ? 'disabled' : ''}>6 por <b class="num">${un * 6}</b></button></div>
       <div class="lin"><span>Placa na calçada <small>${(S.promos || []).length}/2</small></span><button type="button" data-pop="placa" aria-pressed="${emPromo(id)}" ${!emPromo(id) && (S.promos || []).length >= 2 ? 'disabled' : ''}>${emPromo(id) ? 'Tirar' : 'Pôr'}</button></div>
       ${S.enc ? `<p class="mini">Seu Damião traz ${S.enc.qtd} de ${PROD[S.enc.id].nome.toLowerCase()} ~${hora(S.enc.chega)}</p>` : ''}`;
     if (h !== ultimoPop) { pop.innerHTML = h; ultimoPop = h; }
-    pop.hidden = false;
+    pop.hidden = false; pedeFolha();
   }
   faixa.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b || !S) return;
@@ -1893,24 +1916,30 @@
 
   // ===== encomenda de festa: a lista da Zefa, a sacola e a volta às 16h =====
   const encNota = el('div', 'enc-nota'); encNota.hidden = true; $('#palco').append(encNota); encNota.setAttribute('role', 'region'); encNota.setAttribute('aria-label', 'Encomenda da Zefa');
-  let encK = '';
+  let encK = '', encMin = false, encProntaVista = false;   // a nota recolhe num selo pequeno (e recolhe sozinha quando a sacola fica pronta)
   const hhmm = mm => `${Math.floor(mm / 60)}h${String(Math.floor(mm % 60)).padStart(2, '0')}`;
   function desenhaEnc(forca) {
     const z = S && S.encZ;
     if (!z || fase !== 'expediente' || z.estado === 'fim') { encNota.hidden = true; encK = ''; return; }
     const ocupado = J.tarefa && !(J.tarefa.livre && J.tarefa.etapa === 'livre' && !J.leva) && J.tarefa.etapa !== 'volta';
     const falta = Math.max(0, z.hora - S.min), urg = falta < 90;
-    const k = [z.sacola, JSON.stringify(z.pegos), ocupado, urg, Math.floor(falta / 10)].join('|');
+    if (!z._visto) { z._visto = true; encMin = false; clearTimeout(desenhaEnc.t); desenhaEnc.t = setTimeout(() => { encMin = true; desenhaEnc(true); }, 6000); }   // abre na primeira vez e recolhe sozinha
+    if (z.sacola === 'pronta' && !encProntaVista) { encProntaVista = true; encMin = true; }
+    if (z.sacola !== 'pronta') encProntaVista = false;
+    const k = [z.sacola, JSON.stringify(z.pegos), ocupado, urg, Math.floor(falta / 10), encMin].join('|');
     if (k === encK && !forca) return; encK = k;
-    encNota.hidden = false; encNota.classList.toggle('urg', urg && z.sacola !== 'pronta');
+    encNota.hidden = false; encNota.classList.toggle('urg', urg && z.sacola !== 'pronta'); encNota.classList.toggle('min', encMin);
+    if (encMin) { encNota.innerHTML = `<button type="button" class="enc-chip" data-enc="abre" aria-expanded="false" aria-label="Encomenda da Zefa${z.sacola === 'pronta' ? ', sacola pronta' : falta > 0 ? `, faltam ${hhmm(falta)}` : ', chegando'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z" fill="#e86a92" stroke="#10302b" stroke-width="2" stroke-linejoin="round"/><path d="M9 8a3 3 0 0 1 6 0" fill="none" stroke="#10302b" stroke-width="2"/></svg><b class="num">${z.sacola === 'pronta' ? '✓' : falta > 0 ? hhmm(falta) : 'já!'}</b></button>`; return; }
     const li = z.itens.map(([id, q]) => { const pg = z.pegos[id]; return `<li class="${pg == null ? '' : pg >= q ? 'ok' : 'falta'}"><img src="${icoP(id)}" alt=""><span>${q} ${esc(PROD[id].nome.toLowerCase())}</span><b>${pg == null ? '' : pg >= q ? '✓' : pg + '/' + q}</b></li>`; }).join('');
     const bt = z.sacola === 'pronta' ? `<p class="enc-ok">Sacola pronta! Zefa vem às 16h.</p>`
       : z.sacola === 'montando' ? `<p class="enc-ok">Montando a sacola…</p>`
       : `<button type="button" class="prim" data-enc="monta" ${ocupado ? 'disabled' : ''}>Montar a sacola</button>${ocupado ? '<small>Termine o que está fazendo primeiro.</small>' : ''}`;
-    encNota.innerHTML = `<p class="enc-k">Encomenda da Zefa</p><p class="enc-h">busca às <b class="num">16h</b> · ${falta > 0 ? `faltam <b class="num">${hhmm(falta)}</b>` : 'chegando!'}</p><ul>${li}</ul>
+    encNota.innerHTML = `<button type="button" class="enc-x" data-enc="fecha" aria-label="Recolher a encomenda">✕</button><p class="enc-k">Encomenda da Zefa</p><p class="enc-h">busca às <b class="num">16h</b> · ${falta > 0 ? `faltam <b class="num">${hhmm(falta)}</b>` : 'chegando!'}</p><ul>${li}</ul>
       <p class="enc-v">Paga <b class="num">${z.total}</b> + <b class="num">${z.agrado}</b> de agrado</p>${bt}`;
   }
   encNota.addEventListener('click', ev => {
+    const t = ev.target.closest('[data-enc=fecha],[data-enc=abre]');
+    if (t) { ev.stopPropagation(); encMin = t.dataset.enc === 'fecha'; return desenhaEnc(true); }
     const b = ev.target.closest('[data-enc=monta]'); const z = S && S.encZ; if (!b || !z || z.sacola !== 'nada' || fase !== 'expediente') return;
     if (J.tarefa && !(J.tarefa.livre && J.tarefa.etapa === 'livre') && J.tarefa.etapa !== 'volta') return;
     z.sacola = 'montando'; J.tarefa = { etapa: 'sacola', ids: z.itens.map(i => i[0]), k: 0, enc: true }; J.local = 'fora'; J.leva = 'sacola';
@@ -2207,11 +2236,23 @@
       if (m.feito || (m.fim && !fim) || (m.k === 'ninguem' && S.st.demora)) continue;
       if (progresso(m) >= m.n) {
         m.feito = true; S.caixa += m.premio; S.st.receita += m.premio; S.st.metas = (S.st.metas || 0) + 1;
-        SOM.fx('compra'); recado('Encomenda cumprida', `${m.txt}: +${m.premio} contos.`);
-        if (!fim) { confete(J, 26); bate($('#metas'), 'festa'); }
+        SOM.fx('compra');
+        if (CEL.on()) pingMeta(`${m.txt}!`, m.premio);
+        else { recado('Encomenda cumprida', `${m.txt}: +${m.premio} contos.`); if (!fim) { confete(J, 26); bate($('#metas'), 'festa'); } }
       }
     }
     desenhaMetas();
+  }
+  // celular: a conquista pinga no alto e as moedas voam até o dinheiro do HUD
+  function pingMeta(txt, premio) {
+    const p = el('div', 'ping-meta'); p.setAttribute('role', 'status'); p.innerHTML = `${esc(txt)} <b class="num">+${premio}</b>`; document.body.append(p);
+    const alvo = $('#hCaixa'), ra = alvo.getBoundingClientRect();
+    requestAnimationFrame(() => { p.classList.add('on'); const rp = p.getBoundingClientRect();
+      if (!OPC.calmo) for (let k = 0; k < 6; k++) { const m = el('i', 'moeda-voa'); m.style.left = rp.left + rp.width / 2 + (k - 2.5) * 10 + 'px'; m.style.top = rp.top + rp.height / 2 + 'px';
+        m.style.setProperty('--dx', ra.left + ra.width / 2 - (rp.left + rp.width / 2 + (k - 2.5) * 10) + 'px'); m.style.setProperty('--dy', ra.top + ra.height / 2 - (rp.top + rp.height / 2) + 'px'); m.style.animationDelay = 300 + k * 70 + 'ms';
+        document.body.append(m); setTimeout(() => m.remove(), 1400 + k * 70); }
+      setTimeout(() => { bate(alvo.closest('.g-grana') || alvo, 'festa'); }, 900); });
+    setTimeout(() => { p.classList.remove('on'); setTimeout(() => p.remove(), 300); }, 2200);
   }
   function desenhaMetas() {
     const box = $('#metas'); if (!box) return;
@@ -2410,7 +2451,7 @@
   // ===== painéis =====
   const painel = $('#painel');
   function abre(html, foco) {
-    painel.classList.remove('nt'); painel.innerHTML = `<div class="cabe">${html}</div>`; painel.hidden = false; painel.scrollTop = 0;
+    document.body.classList.remove('cel-mapa-cheio', 'sem-hud'); painel.classList.remove('nt'); painel.innerHTML = `<div class="cabe">${html}</div>`; painel.hidden = false; painel.scrollTop = 0;
     const f = painel.querySelector(foco || 'button.prim'); if (f) f.focus({ preventScroll: true });
     encaixa(); requestAnimationFrame(() => encaixa());
   }
@@ -2421,7 +2462,7 @@
     if (tot > alt + 2 && alt > 100) c.style.zoom = Math.max(0.72, (alt - (tot - h)) / h).toFixed(3);
   }
   addEventListener('resize', () => encaixa());
-  const fecha = () => { painel.hidden = true; };
+  const fecha = () => { (painel.hidden = true, document.body.classList.remove('cel-mapa-cheio')); };
   // ===== páginas: nada rola para baixo. Conteúdo mais alto que a tela vira páginas, trocadas por setas (ou rodinha / arrastar) =====
   // Quebra só entre blocos (cards), nunca no meio de um card que caiba inteiro. Pensado para virar "arrastar para o lado" no celular.
   const PAG = {};
@@ -2832,9 +2873,17 @@
           <button type="button" class="prim sv-go" data-cont="${id}">Continuar</button>
         </div></article>`;
     };
-    abre(`<div class="menu-t"><h2>Vixe, Faliu!</h2><p>Escolha uma partida para continuar, ou escreva uma carta nova para Painho e Mainha.</p></div>
+    if (CEL.on()) {
+      // celular (Gustavo 11/12): uma partida por vez, setas nas laterais a meia altura; arrastando até o fim aparece o personagem novo; "Novo jogo" é a ação de baixo
+      const nova = `<button type="button" class="sv sv-nova" data-nova="1"><span class="mais">+</span><b>Personagem novo</b><small>Escrever outra carta e abrir um negócio do zero</small></button>`;
+      abre(`<div class="menu-t"><h2>Vixe, Faliu!</h2><p>Toque na partida para continuar.</p></div>
+        <div class="sv-car">${CEL.html([...lista.map(card), nova], 'Partidas')}</div>
+        <button type="button" class="prim sv-cta" id="bNova">Novo jogo</button>`, '[data-cont]');
+      CEL.liga(painel.querySelector('.sv-car'), { i: 0 });
+    } else abre(`<div class="menu-t"><h2>Vixe, Faliu!</h2><p>Escolha uma partida para continuar, ou escreva uma carta nova para Painho e Mainha.</p></div>
       <div class="sv-grade">${lista.map(card).join('')}
         <button type="button" class="sv sv-nova" id="bNova"><span class="mais">+</span><b>Partida nova</b><small>Escrever outra carta e abrir um negócio do zero</small></button></div>`, '[data-cont]');
+    document.body.classList.add('sem-hud');   // sem partida aberta, o HUD (dia, dinheiro) não tem o que mostrar
     const AV = {};
     for (const [id, d] of lista) { AV[id] = Object.fromEntries(DIRS.map(dr => [dr, avatarURL(d.JOG, dr, 5)])); const im = painel.querySelector(`[data-av="${id}"]`); if (im) im.src = AV[id]['+y']; }
     // o boneco olha para o cursor: escolhe a direção mais perto e inclina um tiquinho
@@ -2848,13 +2897,14 @@
       }
     };
     painel.onclick = ev => {
-      const b = ev.target.closest('button'); if (!b) return;
       const sai = () => { painel.onclick = painel.onpointermove = null; confirmaApagar = null; };
+      const b = ev.target.closest('button');
+      if (!b) { const c = ev.target.closest('.sv[data-sv]'); if (c && !confirmaApagar) { sai(); continua(t[c.dataset.sv], c.dataset.sv); } return; }   // tocar no card já continua
       if (b.dataset.cont) { const d = t[b.dataset.cont]; sai(); continua(d, b.dataset.cont); }
       else if (b.dataset.quer) { confirmaApagar = b.dataset.quer; telaMenu(); }
       else if (b.dataset.nao) { confirmaApagar = null; telaMenu(); }
       else if (b.dataset.apaga) { apaga(b.dataset.apaga); confirmaApagar = null; telaMenu(); }
-      else if (b.id === 'bNova') { sai(); JOG = { ...JOG0 }; telaInicio(); }
+      else if (b.id === 'bNova' || b.dataset.nova) { sai(); JOG = { ...JOG0 }; telaInicio(); }
     };
   }
   function avatarURL(jog, dir, a) {
@@ -3094,6 +3144,15 @@
       else if (!na) { const v = livreCat(p.cat); acao = v ? `<button type="button" class="dp-grande verde" data-poe="${id}">Pôr na loja</button><p class="dp-obs">Tem um lugar vazio no corredor.</p>` : `<p class="dp-obs">A loja não tem lugar livre ${CATS[p.cat].onde === 'estante' ? 'na estante' : 'no ' + CATS[p.cat].onde}. ${trav.length ? 'Compre de noite: ' + trav.map(m => m === 'casa' ? 'a casa do lado' : MAQ[m] ? MAQ[m].nome : '').filter(Boolean).join(' ou ') + '.' : 'Tire outro produto para abrir espaço.'}</p>`; }
       else { const q = compra[id]; acao = `<div class="dp-pedir"><div class="dp-qtd"><button type="button" class="dp-bt" data-c="${id}" data-d="-1" aria-label="menos">−</button><span class="dp-qn"><b class="num">${q}</b><small>${q === 1 ? 'unidade' : 'unidades'}</small></span><button type="button" class="dp-bt mais" data-c="${id}" data-d="1" aria-label="mais">+</button><button type="button" class="dp-bt cinco" data-c="${id}" data-d="5" aria-label="mais cinco">+5</button></div>
         <p class="dp-resumo">${q ? `Custa <b class="num">${q * custo(id)}</b> hoje · se vender tudo, lucra <b class="num ${luc > 0 ? 'pos' : 'neg'}">${luc > 0 ? '+' : ''}${q * luc}</b>` : 'Quantos você leva?'}</p></div>`; }
+      if (CEL.on()) {
+        const q = compra[id];
+        const acaoC = !lib || !na ? acao : `<span class="dp-rot">Levar</span><div class="dp-qtd"><button type="button" class="dp-bt" data-c="${id}" data-d="-1" aria-label="menos">−</button><span class="dp-qn"><b class="num">${q}</b><small>${q === 1 ? 'unidade' : 'unidades'}</small></span><button type="button" class="dp-bt mais" data-c="${id}" data-d="1" aria-label="mais">+</button></div>${q ? `<p class="dp-resumo">Custa <b class="num">${q * custo(id)}</b> · se vender tudo, lucra <b class="num ${luc > 0 ? 'pos' : 'neg'}">${luc > 0 ? '+' : ''}${q * luc}</b></p>` : ''}`;
+        foco = `<section class="dp-foco dp-foco-cel" style="--c:${p.cor[0]}"><h3>${esc(p.nome)}</h3>
+          ${lib ? `<p class="dp-meta"><b>${tem}</b> de ${dep()} na loja e no depósito${p.perece ? ' · <span class="per">estraga de noite</span>' : ''}</p>` : ''}
+          <div class="dp-conta"><div><b class="num">${custo(id)}</b><small>compra</small></div><i aria-hidden="true">→</i><div><b class="num">${pr}</b><small>venda</small></div><i aria-hidden="true">=</i><div class="${luc > 0 ? 'pos' : 'neg'}"><b class="num">${luc > 0 ? '+' : ''}${luc}</b><small>lucro</small></div></div>
+          ${na && lib ? `<span class="dp-rot">Preço de venda</span>${etiqueta(pr, etq, `data-p="${id}" data-d="-1"`, `data-p="${id}" data-d="1"`)}` : ''}
+          <div class="dp-acao">${acaoC}</div></section>`;
+      } else
       foco = `<section class="dp-foco" style="--c:${p.cor[0]}">
         <div class="dp-fimg"><img src="${icoP(id)}" alt=""></div>
         <div class="dp-ftxt"><h3>${esc(p.nome)} <small>${esc(p.un)}</small></h3>
@@ -3110,7 +3169,8 @@
     const cad = itens.map(k => `<li><button type="button" class="cd-lixo" data-lixo="${k}" aria-label="Tirar ${esc(PROD[k].nome)} da compra" title="Tirar da compra"></button><span>${compra[k]} ${esc(PROD[k].nome.toLowerCase())}</span><b class="num">${compra[k] * custo(k)}</b></li>`).join('');
     const esteira = itens.map((k, n) => `<span class="et-it" style="--i:${n}" data-k="${k}"><img src="${icoP(k)}" alt=""><b class="num">${compra[k]}</b></span>`).join('');
     const ca = h.carta && CARTAS.find(c => c.id === h.carta.id);
-    const modalH = foco ? `<div class="dp-modal" data-fecha="1"><div class="dp-mcx" role="dialog" aria-modal="true" aria-label="${esc(PROD[selP].nome)}"><button type="button" class="dp-x" data-fecha="1" aria-label="Fechar">×</button>${foco}<button type="button" class="prim dp-ok" data-fecha="1">${compra[selP] ? 'Pôr no carrinho e voltar' : 'Voltar às prateleiras'}</button></div></div>` : '';
+    const tiraC = selP && CEL.on() && vagaDe(selP) && PROD[selP].cat !== 'lanche' ? `<button type="button" class="dp-tira-l" data-tira="${selP}">Tirar da loja</button>` : '';
+    const modalH = foco ? `<div class="dp-modal" data-fecha="1"><div class="dp-mcx" role="dialog" aria-modal="true" aria-label="${esc(PROD[selP].nome)}"><button type="button" class="dp-x" data-fecha="1" aria-label="Fechar">${CEL.on() ? '✕' : '×'}</button>${foco}<button type="button" class="prim dp-ok" data-fecha="1">${compra[selP] ? 'Pôr no carrinho e voltar' : 'Voltar às prateleiras'}</button>${tiraC}</div></div>` : '';
     if (CEL.on()) {
       // celular: tela cheia. Corredores numa faixa, prateleira do corredor em grade de 3, caderneta numa barra fixa, "Abrir" no rodapé
       const nIt = itens.reduce((a, k) => a + compra[k], 0);
@@ -3298,7 +3358,7 @@
     { const mx = cartaEf('metaExtra', null); if (mx && mx.falha && S.metas) { const m = S.metas.find(q => q.extra); if (m && !m.feito) { mudaFama(mx.falha); avisoFolheto = `A encomenda do folheto não saiu: ${mx.falha} de fama.`; } } }
     const lucro = st.receita - st.compras;
     S.ontem = { vendas: st.vendas, querem: S.querem };
-    S.hist.push({ atend: st.atendidos, dia: S.dia, data: S.data, ds: diaSemana(), receita: st.receita, compras: st.compras, gelo: st.gelo || 0, salario: st.salario || 0, ponto2: st.ponto2 ? st.ponto2.lucro : 0, fiado: st.pendurado, gastos: 0, recebido: 0, lucro, vendas: st.vendas, lucroP: st.lucro, querem: S.querem });
+    S.hist.push({ saldo: Math.round(S.caixa), atend: st.atendidos, dia: S.dia, data: S.data, ds: diaSemana(), receita: st.receita, compras: st.compras, gelo: st.gelo || 0, salario: st.salario || 0, ponto2: st.ponto2 ? st.ponto2.lucro : 0, fiado: st.pendurado, gastos: 0, recebido: 0, lucro, vendas: st.vendas, lucroP: st.lucro, querem: S.querem });
     let v = 'morno';
     if (lucro < 0) v = 'prejuizo';
     if (lucro > 50) v = 'bom';
@@ -3457,7 +3517,7 @@
       requestAnimationFrame(pas);
       painel.querySelectorAll('.nd2-b').forEach((b, j) => setTimeout(() => SOM.fx(j === 4 ? 'moeda' : 'bip'), 250 + j * 260));
     }, 60);
-    const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4" data-resumo="${Math.round(S.caixa)} de ${CONTA}">
+    const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4" data-resumo="${Math.round(S.caixa)} de ${CONTA}" data-big="${falta ? Math.round(falta) : '✓'}" data-sub="${falta ? 'faltam pro aluguel' : 'aluguel garantido'}">
         <h3>A semana</h3>
         <div class="cofre"><span class="cofre-pq"><canvas class="cofre-vit" data-vit="porquinho" aria-hidden="true"></canvas></span>
           <div><b class="num">${Math.round(S.caixa)}</b><span>de ${CONTA} pro aluguel de domingo</span><span class="cofre-bar" aria-hidden="true"><i style="width:${Math.round(cofre * 100)}%"></i></span><small class="${falta ? '' : 'ok'}">${falta ? `faltam ${Math.round(falta)} · ${dl ? `${dl} ${dl === 1 ? 'dia' : 'dias'} até domingo` : 'vence amanhã!'}` : 'aluguel garantido ✓'}</small></div></div>
@@ -3470,7 +3530,7 @@
         <div class="nd2-lucro"><small>Lucro de hoje</small><b class="num ${lucro < 0 ? 'neg' : 'pos'}">${primeiraVez && !reduz && !OPC.calmo ? '0' : sinal(lucro)}</b><span>contos</span><em class="${lucro >= (lucroAnt == null ? lucro : lucroAnt) ? 'sobe' : 'desce'}">${cmp}</em></div>
         <div class="nd2-pais"><img src="${rostoDev(PAIS[humor === 'triste' ? 'painho' : 'mainha'])}" alt=""><div class="nd2-fala"><q>${reacao}</q><p>${esc(dica)}</p></div><small>${humor === 'triste' ? 'Painho' : 'Mainha'}</small></div>
       </section>
-      <article class="nd2-b nd2-gav" style="--d:1" data-resumo="+${Math.round(entrou)} −${Math.round(saiu)}">
+      <article class="nd2-b nd2-gav" style="--d:1" data-resumo="+${Math.round(entrou)} −${Math.round(saiu)}" data-big="${sinal(lucro)}" data-sub="sobrou na gaveta">
         <h3>A gaveta</h3>
         <div class="gv">
           <div class="gv-col ent"><p class="gv-k">Entrou</p><b class="gv-tot num">+${Math.round(entrou)}</b><ul>${ent.map(x => tile(x, '+')).join('') || '<li class="vz">nada</li>'}</ul></div>
@@ -3484,7 +3544,7 @@
         ${F.ponto2 ? `<div class="tm-p2"><canvas class="tm-vit" data-vit="ponto:${F.ponto2.neg}" aria-hidden="true"></canvas><div><h3>O outro ponto</h3><p><b>${F.ponto2.quem}</b> tocou ${F.ponto2.neg === 'barraca' ? 'a barraca' : 'a bodega'} hoje (${{ sol: '☀️ sol', nublado: '⛅ nublado', chuva: '🌧️ chuva' }[F.ponto2.clima]}).</p><b class="num tm-l ${F.ponto2.lucro < 0 ? 'neg' : ''}">${sinal(F.ponto2.lucro)}</b><small>contos de lucro, já no banco</small></div></div>` : ''}
         ${F.equipe && F.equipe.length ? `<div class="tm-eq"><h3>A equipe</h3><ul>${F.equipe.map(f => `<li><b>${esc(f.nome)}</b><span>${f.feitos} ${f.feitos === 1 ? 'tarefa' : 'tarefas'} no dia</span><small>−${f.sal} de salário</small></li>`).join('')}</ul></div>` : ''}
       </article>` : ''}
-      <article class="nd2-b nd2-fre" style="--d:2" data-resumo="${nAt} ${nAt === 1 ? 'comprou' : 'compraram'}${nEm ? ` · ${nEm} embora` : ''}">
+      <article class="nd2-b nd2-fre" style="--d:2" data-resumo="${nAt} ${nAt === 1 ? 'comprou' : 'compraram'}${nEm ? ` · ${nEm} embora` : ''}" data-big="${nAt} de ${nAt + nEm}" data-sub="${nAt === 1 ? 'comprou' : 'compraram'}">
         <h3>A freguesia</h3>
         <p class="fre-n"><b class="num">${nAt}</b> compraram${nEm ? ` · <b class="num cz">${nEm}</b> foram embora` : ''}</p>
         <div class="pf-row">${bon(nAt, '')}</div>
@@ -3492,7 +3552,7 @@
         ${porB > 1 ? '<small class="pf-leg">cada boneco = 2 fregueses</small>' : ''}
       </article>
       ${semanaH}
-      <article class="nd2-b nd2-pra" style="--d:3" data-resumo="${falt.length ? `faltou ${falt.length === 1 ? esc(PROD[falt[0][0]].nome.toLowerCase()) : falt.length + ' coisas'}` : 'nada faltou'}">
+      <article class="nd2-b nd2-pra" style="--d:3" data-big="${falt.length ? falt.length : '✓'}" data-sub="${falt.length ? (falt.length === 1 ? 'coisa faltou' : 'coisas faltaram') : 'nada faltou'}" data-resumo="${falt.length ? `faltou ${falt.length === 1 ? esc(PROD[falt[0][0]].nome.toLowerCase()) : falt.length + ' coisas'}` : 'nada faltou'}">
         <h3>A prateleira</h3>
         <div class="pra"><div><small>O que mais deu lucro</small>${podH}</div>
         <div><small>O que faltou</small>${faltH}</div></div>
@@ -3850,7 +3910,7 @@
     const bt = (k, rot, svg) => `<button type="button" class="cam-bt" data-m3="${k}" aria-label="${rot}" title="${rot}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></button>`;
     return `<div class="mapa-v m3d"><canvas class="m3" aria-label="O bairro em 3D, de Tambaú ao Cabo Branco, com a orla, coqueiros, o Busto de Tamandaré e o farol. Arraste para girar."></canvas>
       ${marco}<span class="casa-v" data-p="${P3(lugar('casa'))}">Sua ${nomeNeg()}</span>${pinos}
-      <div class="m3-bts">${bt('e', 'Girar o mapa', '<path d="M4 12a8 8 0 1 0 3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}${bt('n', 'Mapa na posição normal', '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}${bt('d', 'Girar o mapa', '<path d="M20 12a8 8 0 1 1-3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}</div></div>`;
+      ${CEL.on() ? '' : `<div class="m3-bts">${bt('e', 'Girar o mapa', '<path d="M4 12a8 8 0 1 0 3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}${bt('n', 'Mapa na posição normal', '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}${bt('d', 'Girar o mapa', '<path d="M20 12a8 8 0 1 1-3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}</div>`}</div>`;
   }
   let antesM = performance.now();
   function atualizaMapa() {
@@ -3863,6 +3923,10 @@
     for (const el of box.querySelectorAll('[data-p]')) {
       const [x, y, z] = el.dataset.p.split(',').map(Number), [sx, sy] = MAPA3.tela(x, y, z, w, h);
       el.style.left = sx / w * 100 + '%'; el.style.top = sy / h * 100 + '%';
+    }
+    if (CEL.on() && box._wh !== w + 'x' + h) {   // celular: o mapa não se mexe; os pontos enchem a tela
+      box._ev = true; box._wh = w + 'x' + h;
+      MAPA3.enquadra([lugar('casa'), ...bairro().map(b => lugar(b.id)), ...Object.values(MAPA.MARCO)], w, h, 0.22, 0.12);
     }
     if (!box._ev) {
       box._ev = true;
@@ -3882,7 +3946,26 @@
     }
     return true;
   }
+  function cardBairro(b, comTitulo = true) {
+    let card = `${comTitulo ? `<h3>${b.nome}</h3>` : ''}<small class="dist">A ${quadras(b.id)} ${quadras(b.id) === 1 ? 'quadra' : 'quadras'} da sua ${nomeNeg()}</small><p>${b.txt}</p>`;
+    if (b.trava) card += heroPonto(true);
+    else if (S.acaoBairro === b.id) card += `<p class="mae">Feito. ${b.id === 'parceiros' ? `${S.amanha.conc ? `Eles vão baratear <b>${PROD[S.amanha.conc].nome.toLowerCase()}</b> amanhã. Compre menos disso de madrugada.` : 'Eles não vão fazer promoção amanhã. Pode comprar à vontade.'}` : 'Amanhã você sente o efeito.'}</p>`;
+    else card += `<p>${b.efeito}</p><div class="vl-bloco">${b.custo ? valorG(b.custo, S.caixa < b.custo) : '<div class="vl-g"><b>De graça</b></div>'}<button type="button" class="prim bt-g" data-acao="${b.id}" ${S.acaoBairro || S.caixa < b.custo ? 'disabled' : ''}>${b.acao}</button></div>${S.acaoBairro ? '<small class="ja">Já usou a ação de hoje.</small>' : ''}`;
+    return card;
+  }
+  // celular: o mapa é a tela inteira; tocar num ponto abre o pop-up com a ação dele
+  function pinoCel(id) {
+    const b = bairro().find(x => x.id === id); if (!b) return;
+    bairroSel = id;
+    document.querySelectorAll('.pino-v').forEach(p => { const on = p.dataset.bai === id; p.classList.toggle('sel', on); p.setAttribute('aria-pressed', on); });
+    CEL.janela(b.nome, `<div class="card-b">${cardBairro(b, false)}</div>`, {
+      cls: 'cj-bairro',
+      clique: ev => { const bt = ev.target.closest('[data-acao],[data-ponto]'); if (!bt || bt.disabled) return; CEL.fechaJanela(); cliqueNoite(ev); if (bt.dataset.acao) pinoCel(id); },
+      fim: () => { bairroSel = null; document.querySelectorAll('.pino-v.sel').forEach(p => { p.classList.remove('sel'); p.setAttribute('aria-pressed', 'false'); }); }
+    });
+  }
   function abaBairro() {
+    if (CEL.on()) return `<div class="bairro bairro-cel">${mapaVoxel()}<p class="bai-dica" role="status">${S.acaoBairro ? 'Ação do bairro feita hoje. Amanhã você sente o efeito.' : 'Toque num ponto do mapa. <b>Uma ação por noite.</b>'}</p></div>`;
     const b = bairro().find(x => x.id === bairroSel);
     let card = `<p>Clique num ponto do mapa. Você tem <b>uma ação no bairro por noite</b>.</p>${S.amanha.espiado ? `<p class="mae">${S.amanha.conc ? `Os Parceiros vão baratear <b>${PROD[S.amanha.conc].nome.toLowerCase()}</b> amanhã.` : 'Os Parceiros não vão fazer promoção amanhã.'}</p>` : ''}`;
     if (b) {
@@ -3893,6 +3976,76 @@
     }
     const perto = bairro().map(x => [x, quadras(x.id)]).sort((a, c) => a[1] - c[1]).map(([x, q]) => `<li><button type="button" data-bai="${x.id}" class="${x.id === bairroSel ? 'sel' : ''}"><i style="--c:${x.cor}"></i>${x.nome}<small>${q} ${q === 1 ? 'quadra' : 'quadras'}${x.trava ? ' · à venda' : ''}</small></button></li>`).join('');
     return `<div class="bairro">${mapaVoxel()}<div class="lado-b"><div class="card-b">${card}</div><div class="perto"><h4>Perto de você</h4><ul>${perto}</ul></div></div></div>`;
+  }
+  // ===== celular, noite "Dia" (Gustavo 11/12): o resumo é o dinheiro (lucro e saldo, com o gráfico da semana);
+  // o resto vira uma grade de blocos que abrem em janela; a dica da Mainha é um pop-up; as fofocas ficam para o Dormir
+  const ICO_BL = {
+    gav: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M10 16.5h4M6 9l2-5h8l2 5"/>',
+    fre: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.6 3-5.6 6-5.6s5.4 2 6 5.6"/><circle cx="17.5" cy="9" r="2.4"/><path d="M15.5 14.6c3 .2 4.9 2 5.5 5"/>',
+    sem: '<ellipse cx="12" cy="13.5" rx="8" ry="6"/><path d="M8.5 8.5 7 5l3.6 2.2M16 12.5h.01M4 13.5H2.5M12 7.5V6"/>',
+    pra: '<path d="M3 6h18M3 13h18M3 20h18"/><rect x="5" y="8" width="4" height="5"/><rect x="11" y="9" width="4" height="4"/><rect x="7" y="15" width="4" height="5"/>',
+    time: '<circle cx="12" cy="7.5" r="3.2"/><path d="M5 20c.7-4 3.5-6.2 7-6.2s6.3 2.2 7 6.2"/>',
+    contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>'
+  };
+  function graficoSaldo() {
+    const H = S.hist.slice(-7); if (!H.length) return '';
+    let acc = Math.round(S.caixa); const sal = [];
+    for (let i = S.hist.length - 1; i >= 0; i--) { const x = S.hist[i]; sal.unshift(x.saldo != null ? x.saldo : acc); acc = (x.saldo != null ? x.saldo : acc) - (x.receita + (x.recebido || 0) - x.compras - (x.gastos || 0)); }
+    const ini = acc, pts = sal.slice(-7); pts[pts.length - 1] = Math.round(S.caixa);
+    const serie = (S.hist.length <= 7 ? [ini] : []).concat(pts), rot = (S.hist.length <= 7 ? ['início'] : []).concat(H.map(x => DIAS[x.ds != null ? x.ds : 0].slice(0, 3)));
+    const W = 300, Hh = 96, px = 14, py = 16, lo = Math.min(0, ...serie), hi = Math.max(1, ...serie), n = serie.length;
+    const P = serie.map((v, i) => [px + (n === 1 ? (W - 2 * px) / 2 : i * (W - 2 * px) / (n - 1)), py + (1 - (v - lo) / (hi - lo || 1)) * (Hh - 2 * py)]);
+    let d = `M${P[0][0].toFixed(1)},${P[0][1].toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) { const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+      d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`; }
+    const zero = py + (1 - (0 - lo) / (hi - lo || 1)) * (Hh - 2 * py), ult = P[n - 1];
+    return `<div class="gs" data-n="${n}"><svg viewBox="0 0 ${W} ${Hh + 18}" preserveAspectRatio="none" aria-label="Saldo dia a dia: ${serie.join(', ')} contos">
+      <defs><linearGradient id="gsA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f9a4c" stop-opacity=".28"/><stop offset="1" stop-color="#3f9a4c" stop-opacity="0"/></linearGradient></defs>
+      ${lo < 0 ? `<line x1="0" x2="${W}" y1="${zero.toFixed(1)}" y2="${zero.toFixed(1)}" class="gs-zero"/>` : ''}
+      <path class="gs-area" d="${d} L${ult[0].toFixed(1)},${Hh} L${P[0][0].toFixed(1)},${Hh} Z"/>
+      <path class="gs-linha" d="${d}"/>
+      ${P.slice(0, -1).map(p => `<circle class="gs-p" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2"/>`).join('')}
+      ${rot.map((t, i) => `<text x="${P[i][0].toFixed(1)}" y="${Hh + 14}" class="gs-t ${i === n - 1 ? 'hoje' : ''}">${i === n - 1 ? 'hoje' : t}</text>`).join('')}
+      <g class="gs-moeda" transform="translate(${ult[0].toFixed(1)},${ult[1].toFixed(1)})"><circle r="8"/><circle r="4.5" class="gs-m2"/></g>
+    </svg></div>`;
+  }
+  function diaCel() {
+    const nd = painel.querySelector('.nd2'), man = nd.querySelector('.nd2-man');
+    const lucroTxt = (nd.querySelector('.nd2-lucro b') || {}).textContent || '0', neg = /^[−-]/.test(lucroTxt.trim());
+    const fo = nd.querySelector('details.fofo'); noiteCel.corpoA = fo ? fo.querySelector('.amb-corpo').innerHTML : ''; if (fo) fo.remove();
+    // a dica do dia vira um pop-up da Mainha (uma vez por noite)
+    const pais = man && man.querySelector('.nd2-pais');
+    if (pais && S.fech && !S.fech.maeVista) {
+      S.fech.maeVista = true;
+      const img = pais.querySelector('img').src, quem = pais.querySelector('small').textContent, q = pais.querySelector('q').textContent, dica = pais.querySelector('p').textContent;
+      setTimeout(() => CEL.janela(quem, `<div class="mae-pop"><img src="${img}" alt=""><div class="mae-bal"><q>${esc(q)}</q><p>${esc(dica)}</p></div></div>`, { cls: 'cj-mae', pe: `<button type="button" class="prim cj-ok">Tá certo, ${esc(quem)}</button>`, clique: e2 => { if (e2.target.closest('.cj-ok')) CEL.fechaJanela(); } }), 450);
+    }
+    const res = el('section', 'nd3-res');
+    res.innerHTML = `<div class="nd3-nums"><div><b class="num ${neg ? 'neg' : 'pos'}">${esc(lucroTxt.trim())}</b><small>lucro de hoje</small></div><i aria-hidden="true"></i><div><b class="num ${S.caixa < 0 ? 'neg' : ''}">${milhar(S.caixa)}</b><small>no banco</small></div></div>${graficoSaldo()}`;
+    if (man) man.replaceWith(res); else nd.prepend(res);
+    // a moeda corre do dia anterior até hoje, desenhando a linha
+    const linha = res.querySelector('.gs-linha'), moeda = res.querySelector('.gs-moeda');
+    if (linha && moeda && !reduz && !OPC.calmo && noiteCel.moedaDia !== S.dia) {
+      noiteCel.moedaDia = S.dia;
+      const L = linha.getTotalLength(), n = +res.querySelector('.gs').dataset.n, L0 = n > 1 ? L * (n - 2) / (n - 1) : 0;
+      linha.style.strokeDasharray = L; linha.style.strokeDashoffset = L - L0;
+      const t0 = performance.now(), pas = t => { const k = Math.min(1, (t - t0 - 350) / 1300); if (k < 0) return requestAnimationFrame(pas); const e = 1 - Math.pow(1 - k, 3), l = L0 + (L - L0) * e, pt = linha.getPointAtLength(l);
+        moeda.setAttribute('transform', `translate(${pt.x.toFixed(1)},${pt.y.toFixed(1)})`); linha.style.strokeDashoffset = L - l; if (k < 1) requestAnimationFrame(pas); else { linha.style.strokeDasharray = 'none'; SOM.fx('moeda'); } };
+      requestAnimationFrame(pas);
+    }
+    // os blocos viram uma grade 2 × N; tocar abre o detalhe numa janela
+    const grade = el('div', 'nd3-grade'), blocos = [...nd.querySelectorAll(':scope > .nd2-b:not(.nd3-res)')], ct = nd.querySelector('details.nd2-contas');
+    const tile = (k, tit, big, sub, abre) => { const b = el('button', 'nd3-t nd3-' + k); b.type = 'button';
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICO_BL[k] || ICO_BL.contas}</svg><span class="nd3-k">${esc(tit)}</span><b class="num">${esc(big)}</b><small>${esc(sub)}</small>`; b.onclick = ev => { ev.stopPropagation(); abre(); }; return b; };
+    for (const a of blocos) {
+      const k = a.classList.contains('nd2-gav') ? 'gav' : a.classList.contains('nd2-fre') ? 'fre' : a.classList.contains('nd2-sem') ? 'sem' : a.classList.contains('nd2-pra') ? 'pra' : 'time';
+      const h3 = a.querySelector('h3'), tit = a.dataset.tit || (h3 ? h3.textContent : '');
+      const html = a.outerHTML; a.remove();
+      grade.append(tile(k, tit, a.dataset.big || a.dataset.resumo || '', a.dataset.sub || '', () => { const j = CEL.janela(tit, `<div class="nd2 nd3-j">${html}</div>`, { cls: 'cj-bloco' }); const hh = j.querySelector('.nd2-b > h3'); if (hh && !a.dataset.tit) hh.remove(); if (window.VIT) VIT.liga(j, ehBarraca() ? 'barraca' : 'bodega'); }));
+    }
+    if (ct) { const corpoC = [...ct.children].filter(x => x.tagName !== 'SUMMARY').map(x => x.outerHTML).join(''); ct.remove();
+      grade.append(tile('contas', 'As contas', 'Ver', 'tudo que entrou e saiu', () => CEL.janela('As contas de hoje', `<div class="nd2-contas">${corpoC}</div>`, { cls: 'cj-contas' }))); }
+    res.after(grade);
   }
   // ===== caderninho: cada devedor com a cara dele, e cobrar vira uma cena =====
   const COB = {
@@ -4044,6 +4197,7 @@
   function cliqueNoite(ev) {
       const PR = proxPasso(), fimSemana = PR.semanas > 0 && PR.passo === 1, pula = PR.passo > 1;
       const g = ev.target.closest('[data-bai]');
+      if (g && CEL.on() && g.dataset.bai !== 'loja') return pinoCel(g.dataset.bai);
       if (g) { bairroSel = g.dataset.bai === 'loja' ? null : g.dataset.bai; if (g.dataset.bai === 'loja') { abaNoite = 'melhorar'; subMel = 'crescer'; } return desenhaNoite(); }
       const b = ev.target.closest('button'); if (!b) return;
       const h = S.hist[S.hist.length - 1];
@@ -4117,11 +4271,13 @@
     const nav = NAV_CEL.map(([id, t]) => `<button type="button" role="tab" ${id === 'mais' ? 'data-mais="1"' : `data-aba="${id}"`} aria-selected="${id === abaNoite || (id === 'mais' && maisOn)}"><span class="nv-i">${svgI(id === 'mais' ? 'caderno' : id)}</span><span>${id === 'mais' && maisOn ? TIT_N[abaNoite][0].split(' ')[0] : t}</span></button>`).join('');
     const dorme = fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo, true)}` : 'Dormir';
     abre(`<div class="nt-cel nt-${abaNoite}">
-        <header class="nt-h"><h2>${abaNoite === 'dia' ? 'Como foi o dia' : TIT_N[abaNoite][0]}</h2></header>
+        ${abaNoite === 'bairro' || abaNoite === 'melhorar' ? '' : `<header class="nt-h"><h2>${abaNoite === 'dia' ? 'Como foi o dia' : TIT_N[abaNoite][0]}</h2></header>`}
         <div class="nt-corpo">${corpo}</div>
-        <div class="nt-pe"><div class="nt-bancoc"><b class="num ${S.caixa < 0 ? 'neg' : ''}">${milhar(S.caixa)}</b><small>no banco</small></div><button type="button" class="prim" id="bDorme">${dorme}</button></div>
+        <div class="nt-pe"><button type="button" class="prim" id="bDorme">${dorme}</button></div>
         <nav class="nt-barra" role="tablist" aria-label="Noite">${nav}</nav></div>`, '#nada');
     painel.classList.add('nt', 'nt-celp');
+    document.body.classList.toggle('cel-mapa-cheio', abaNoite === 'bairro');
+    painel.querySelectorAll('.nm-car .nm').forEach(n => { const cv = n.querySelector(':scope > .nm-vit'), f = n.querySelector('.nm-foto'); if (cv && f) f.append(cv); });
     // abas de lista (Equipe, Caderninho, Álbum): os cards viram carrossel, um por vez; nada rola para baixo
     const carros = [];
     const fazCar = (itens, rotulo, onde, chave) => {
@@ -4157,6 +4313,7 @@
       t.onclick = tira; setTimeout(tira, 5000);
     }
     // Como foi o dia: "O que te espera amanhã" e "Ver as contas" abrem em janela; os blocos viram barras que abrem
+    if (abaNoite === 'dia' && painel.querySelector('.nd2')) diaCel();
     const fo = painel.querySelector('details.fofo');
     if (fo) {
       const sm = fo.querySelector('summary .fo-t small'), n = fofocas().length;
@@ -4188,6 +4345,12 @@
     const car = painel.querySelector('.nm-car');
     if (car) CEL.liga(car, { i: Math.min(carMel[subMel] || 0, car.querySelectorAll('.car-it').length - 1), muda: k => { carMel[subMel] = k; } });
     painel.onclick = ev => {
+      if (ev.target.closest('#bDorme') && noiteCel.fofoDia !== S.dia && fofocas().length) {
+        ev.stopPropagation(); noiteCel.fofoDia = S.dia;
+        const corpoA = noiteCel.corpoA || '';
+        CEL.janela('O que te espera amanhã', `<div class="amb-corpo">${corpoA}</div>`, { cls: 'cj-amanha', pe: `<button type="button" class="prim cj-dorme">${esc($('#bDorme').textContent)}</button>`, clique: e2 => { if (e2.target.closest('.cj-dorme')) { CEL.fechaJanela(); $('#bDorme').click(); } } });
+        return;
+      }
       if (ev.target.closest('[data-mais]')) {
         CEL.janela('Mais', `<div class="cel-mais">${[['caderno', 'Caderninho'], ['album', 'Álbum']].map(([id, t]) => { const [st] = statusAba(id); return `<button type="button" data-aba-m="${id}"><span class="nv-i">${svgI(id)}</span><span><b>${t}</b><small>${esc(st)}</small></span></button>`; }).join('')}<button type="button" data-olha="1"><span class="nv-i">${svgI('bairro')}</span><span><b>Olhar a loja</b><small>ver a loja fechada, à noite</small></span></button></div>`,
           { clique: e2 => { const b = e2.target.closest('[data-aba-m],[data-olha]'); if (!b) return; CEL.fechaJanela(); if (b.dataset.olha) return olhaLoja(); abaNoite = b.dataset.abaM; desenhaNoite(); hud(); } });
@@ -4200,7 +4363,7 @@
     painel.onkeydown = teclaNoite;
   }
   function olhaLoja() {
-    painel.hidden = true; olhando = true;
+    (painel.hidden = true, document.body.classList.remove('cel-mapa-cheio')); olhando = true;
     const v = el('button', 'volta-n', 'Voltar para a noite'); v.type = 'button'; $('#palco').append(v); v.focus();
     v.onclick = () => { v.remove(); olhando = false; painel.hidden = false; };
   }
