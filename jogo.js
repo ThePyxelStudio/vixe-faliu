@@ -287,7 +287,7 @@
   const PXS = 2;
   const quadro = (() => { const q = document.createElement('div'); q.className = 'quadro'; cv.before(q); q.append(cv, $('#ui')); return q; })();
   function dimensiona() {
-    const pa = $('#palco'), largo = matchMedia('(min-width:1000px)').matches;
+    const pa = $('#palco'), largo = matchMedia('(min-width:1000px)').matches || CEL.on();
     const Wp = pa.clientWidth, Hp = largo ? pa.clientHeight : Wp * 0.72;
     if (!Wp || !Hp) return;
     const w = Math.max(160, Math.round(Wp / PXS)), h = Math.max(110, Math.round(Hp / PXS));
@@ -296,7 +296,7 @@
   function ajustaQuadro() {
     const pa = $('#palco'), cw = cv.width, ch = cv.height;
     if (!cw || !ch) return;
-    const largo = matchMedia('(min-width:1000px)').matches;
+    const largo = matchMedia('(min-width:1000px)').matches || CEL.on();
     const Wd = pa.clientWidth, H = largo ? pa.clientHeight : Wd * ch / cw;
     const k = Math.min(Wd / cw, H / ch);
     quadro.style.width = Math.floor(cw * k) + 'px'; quadro.style.height = Math.floor(ch * k) + 'px';
@@ -459,7 +459,20 @@
 
   // ===== câmera: arrastar gira, rodinha dá zoom, Q e E giram 90° =====
   const cam3 = { x: 0, y: 0, arrasta: false, moveu: false, ativo: false };
-  cv.addEventListener('pointerdown', ev => { if (ev.button !== 0 && ev.button !== 2) return; cam3.ativo = true; cam3.pan = ev.button === 2 || ev.shiftKey; cam3.x = ev.clientX; cam3.y = ev.clientY; cam3.moveu = false; });
+  // toque (celular): um dedo arrasta a cena, pinça aproxima, dois dedos arrastando para o lado giram
+  const dedos = new Map(); let pin = null;
+  const pinca = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  cv.addEventListener('pointerdown', ev => { if (ev.pointerType !== 'touch') return; dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (dedos.size === 2) { pin = pinca(); cam3.ativo = false; cam3.moveu = true; } });
+  addEventListener('pointermove', ev => {
+    if (!dedos.has(ev.pointerId)) return; dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (dedos.size !== 2 || !pin) return;
+    const p2 = pinca(), q = cv.getBoundingClientRect();
+    if (pin.d > 10 && Math.abs(p2.d / pin.d - 1) > 0.01) T3D.zoomEm(p2.d / pin.d, (p2.x - q.left) / q.width, (p2.y - q.top) / q.height, cv.width, cv.height);
+    T3D.giraLivre((p2.x - pin.x) * 0.01); pin = p2;
+  });
+  const soltaDedo = ev => { dedos.delete(ev.pointerId); if (dedos.size < 2) pin = null; if (!dedos.size && cam3.moveu) { cam3.engole = true; setTimeout(() => { cam3.engole = false; }, 50); } };
+  addEventListener('pointerup', soltaDedo); addEventListener('pointercancel', soltaDedo);
+  cv.addEventListener('pointerdown', ev => { if (ev.button !== 0 && ev.button !== 2) return; if (ev.pointerType === 'touch' && dedos.size > 1) return; cam3.ativo = true; cam3.pan = ev.button === 2 || ev.shiftKey || ev.pointerType === 'touch'; cam3.x = ev.clientX; cam3.y = ev.clientY; cam3.moveu = false; });
   addEventListener('pointermove', ev => {
     if (!cam3.ativo) return;
     const dx = ev.clientX - cam3.x, dy = ev.clientY - cam3.y;
@@ -692,7 +705,7 @@
     c.path = [[L.calcada + 1, L.porta[1]], [L.porta[0] - 3, L.porta[1]]];
     clientes.push(c); SOM.fx('porta');
     if (ra) { SOM.fx('campainha'); recado('Freguês raro!', `${ra.nome} entrou na loja. ${ra.efeito} Atenda bem pra colar a figurinha.`); setTimeout(() => { if (c.estado !== 'saindo') diz(c, ra.oi, 4); }, 900); return; }
-    if (fx || tipo === 'avexado' || Math.random() < 0.5) setTimeout(() => { if (c.estado !== 'saindo') diz(c, fx && ch.fixo !== 'zefa' ? FIXOS[ch.fixo].oi.replace('meu filho', filhoA()) : tipo === 'avexado' ? 'Rápido, que tô atrasado!' : (Math.random() < 0.35 ? saudacao() : fala('entra'))); }, 900);
+    if (fx || tipo === 'avexado' || Math.random() < 0.5) setTimeout(() => { if (c.estado !== 'saindo') dizAmb(c, fx && ch.fixo !== 'zefa' ? FIXOS[ch.fixo].oi.replace('meu filho', filhoA()) : tipo === 'avexado' ? 'Rápido, que tô atrasado!' : (Math.random() < 0.35 ? saudacao() : fala('entra'))); }, 900);
   }
   function vaiPegar(c) {
     if (!c.lista.length) return vaiFila(c);
@@ -709,7 +722,7 @@
     const id = c.alvo;
     if ((S.prat[id] || 0) > 0) {
       if (recusaPreco(c, id)) { diz(c, 'Vixe, ' + PROD[id].nome.toLowerCase() + ' tá caro!', 2.5); S.st.caroItem++; dica('caro'); }
-      else { S.prat[id]--; c.cesta.push(id); if (!c.olhou && Math.random() < 0.15) { c.olhou = true; diz(c, fala('olha'), 2.8); } }
+      else { S.prat[id]--; c.cesta.push(id); if (!c.olhou && Math.random() < 0.15) { c.olhou = true; dizAmb(c, fala('olha'), 2.8); } }
       c.lista.shift(); c.estado = 'pegando'; c.espera = 0.6;
       return;
     }
@@ -790,9 +803,9 @@
     if (c.etapa === 'fiado') diz(c, c.fixo === 'biu' ? 'Bota no caderno que sexta eu acerto.' : 'Dá pra pendurar?', 3);
     if (c.etapa === 'desconto') diz(c, 'Faz por ' + (c.total - 2) + '? Sou freguês antigo!', 3);
     prepPaga(c);
-    if (c.etapa === 'paga' && c.nota !== c.total) guiaUmaVez('troco', () => cq('.gav-cx'), 'Clique nas moedas e notas até dar o troco', 6);
+    if (c.etapa === 'paga' && c.nota !== c.total && !CEL.on()) guiaUmaVez('troco', () => cq('.gav-cx'), 'Clique nas moedas e notas até dar o troco', 6);
     if (c.etapa === 'paga' && c.facilita) diz(c, `Toma ${c.nota} que facilita!`, 3);
-    else if (c.etapa === 'paga' && Math.random() < 0.15) diz(c, fala('caixa'), 2.6);
+    else if (c.etapa === 'paga' && Math.random() < 0.15) dizAmb(c, fala('caixa'), 2.6);
     desenhaCaixa();
   }
   // troco: soma (bala vale 1), menor número de peças, combo do dia
@@ -839,7 +852,47 @@
     const f = clamp(c.pac / c.pacMax, 0, 1);
     return f > 0.66 ? ['de boa', 'h-bom'] : f > 0.33 ? ['olhando o relógio', 'h-meio'] : ['bufando', 'h-ruim'];
   }
+  // ===== celular: a folha de baixo do expediente, com duas abas (Caixa · Prateleiras) =====
+  // sem freguês ela fica em espiada; quando alguém vem pagar, volta sozinha para o Caixa. O palco termina onde a folha começa (--folha)
+  let celAba = 'caixa', celPend = 0, celUlt;
+  const celAbas = (() => {
+    const n = el('nav', 'cel-abas'); n.setAttribute('role', 'tablist'); n.setAttribute('aria-label', 'Folha do expediente'); n.hidden = true;
+    n.innerHTML = '<button type="button" role="tab" data-ca="caixa">Caixa</button><button type="button" role="tab" data-ca="prat">Prateleiras<b class="num"></b></button>';
+    document.body.append(n);
+    n.onclick = ev => { const b = ev.target.closest('[data-ca]'); if (b) { celAba = b.dataset.ca; celFolha(); } };
+    return n;
+  })();
+  const acabando = () => S ? naLoja().filter(k => (S.prat[k] || 0) <= 1).length : 0;
+  function celFolha() {
+    celPend = 0; const R = document.documentElement;
+    if (!CEL.on()) { R.style.removeProperty('--folha'); celAbas.hidden = true; R.classList.remove('cel-exp', 'cel-prat', 'cel-cx'); return; }
+    const exp = fase === 'expediente';
+    R.classList.toggle('cel-exp', exp); celAbas.hidden = !exp;
+    if (!exp) { R.style.setProperty('--folha', '0px'); R.classList.remove('cel-prat', 'cel-cx'); return; }
+    // Gustavo 11/12: a folha troca sozinha. Freguês no caixa = troco; sem freguês = prateleiras
+    if (caixaDe !== celUlt) celAba = caixaDe ? 'caixa' : 'prat';
+    celUlt = caixaDe;
+    R.classList.toggle('cel-prat', celAba === 'prat'); R.classList.toggle('cel-cx', !!caixaDe);
+    celAbas.querySelectorAll('[data-ca]').forEach(b => b.setAttribute('aria-selected', b.dataset.ca === celAba));
+    const n = acabando(), nb = celAbas.querySelector('b'); nb.textContent = n ? ' ' + n : ''; nb.classList.toggle('alerta', n > 0);
+    const sh = celAba === 'prat' ? $('.base') : cxEl, h = sh && sh.offsetHeight;
+    if (h) R.style.setProperty('--folha', h + 'px');
+  }
+  const pedeFolha = () => { if (!celPend) celPend = requestAnimationFrame(celFolha); };
+  new ResizeObserver(pedeFolha).observe(cxEl); new ResizeObserver(pedeFolha).observe($('.base'));
+  CEL.muda(pedeFolha);
+  // cruzou os 600 px (girou o tablet, redimensionou a janela): redesenha a tela de agora no outro jeito
+  CEL.muda(() => {
+    CEL.fechaJanela();
+    if (escolhaEl && !escolhaEl.hidden) return telaCria();
+    if (!S) return;
+    if (fase === 'noite' && !painel.hidden) desenhaNoite();
+    else if (fase === 'preparo' && !painel.hidden) { if (painel.querySelector('.dp')) desenhaPreparo(); else telaCartas(); }
+    dimensiona(); ajustaQuadro(); hud();
+  });
+  cxEl.addEventListener('click', ev => { if (ev.target.closest('[data-ca-prat]')) { celAba = 'prat'; celFolha(); } });
   function desenhaCaixa() {
+    pedeFolha();
     const c = caixaDe, fora = J.local !== 'caixa';
     cxEl.hidden = fase !== 'expediente'; if (cxEl.hidden) return;
     const gav = cq('.gaveta'), band = cq('.bandeja'), cup = cq('.cupom'), tec = cq('.teclas'), fr = cq('.freg'), vls = cq('.vls');
@@ -850,6 +903,7 @@
       ticker(fora ? 'CADÊ A PESSOA DO CAIXA?' : TICK_LIVRE.join('  ·  '));
       fr.innerHTML = `<span class="vazio">${fora && funcCaixa() ? `${esc(funcCaixa().nome)} está no caixa. Cuide do salão à vontade e volte quando quiser.` : fora ? (J.leva === 'sacola' || (J.tarefa && /sacola|entrega/.test(J.tarefa.etapa)) ? 'Você está com a sacola do iVexadin. Ninguém no caixa.' : J.tarefa && J.tarefa.livre ? 'Você está andando pela loja. Volte para trás do balcão para cobrar.' : 'Você saiu para repor. Ninguém no caixa.') : 'Ninguém no caixa agora. Aproveite para repor a prateleira.'}</span>`;
       cup.innerHTML = ''; cup.hidden = true; band.hidden = true; tec.innerHTML = ''; gav.classList.remove('aberta', 'pronto');
+      if (CEL.on()) { const n = acabando(); fr.insertAdjacentHTML('beforeend', `<span class="cel-esp"><span>${n ? `${n} ${n === 1 ? 'prateleira acabando' : 'prateleiras acabando'}` : 'prateleiras em dia'}</span><button type="button" class="bt-sec" data-ca-prat="1">${n ? 'Repor' : 'Ver'}</button></span>`); }
       return;
     }
     const dado = somaT(c.troco), deve = c.nota - c.total, temTroco = c.etapa === 'paga' && c.nota !== c.total;
@@ -866,6 +920,12 @@
     else if (c.etapa === 'fiado') { linhas += linhaV('QUER', 'FIADO', 'alerta txt'); ticker('ATENÇÃO: PEDIDO DE CADERNINHO'); }
     else if (!temTroco && c.cartao) { linhas += linhaV('CARTÃO', c.nota) + linhaV('TROCO', 0); ticker('NO CARTÃO · APROXIMA E PRONTO'); }
     else if (!temTroco) { linhas += linhaV('PAGOU', c.nota) + linhaV('TROCO', 0); ticker('PAGOU TROCADINHO · QUE BENÇÃO'); }
+    else if (CEL.on()) {
+      // celular (Gustavo 11/12): três colunas só. TROCO já diz quanto devolver (com o visor consertado); as notas escolhidas aparecem no balcão
+      const est = dado > deve ? 'ruim' : dado === deve ? 'ok' : '';
+      linhas += linhaV('PAGOU', c.nota) + (calcula ? linhaV(dado > deve ? 'PASSOU' : 'TROCO', dado > deve ? dado - deve : deve, est) : linhaV('TROCO', '??', 'quebrado'));
+      ticker(calcula ? 'TROCO A DAR: ' + deve + ' CONTOS' : 'VISOR DE TROCO QUEBRADO DESDE 2019 · CALCULE AÍ');
+    }
     else {
       linhas += linhaV('PAGOU', c.nota) + linhaV('TROCO', dado, dado > deve ? 'ruim' : dado === deve ? 'ok' : '');
       // com o visor consertado (registradora ou tino Conta de cabeça) a última linha faz a conta por você; quebrado, ela fica apagada
@@ -875,9 +935,9 @@
     if (fora) ticker('VOLTA PRO CAIXA! TEM GENTE ESPERANDO');
     vls.innerHTML = linhas;
     const sq = cq('.seq'), nC = S.combo || 0;
-    sq.hidden = !(temTroco && (nC >= 2 || S.dia <= 3));
+    sq.hidden = CEL.on() || !(temTroco && (nC >= 2 || S.dia <= 3));   // celular: explicado no tutorial
     if (!sq.hidden) sq.innerHTML = nC >= 2 ? `<b class="num">${nC}×</b><span><b>troco certo seguido!</b><small>${nC % 3 === 2 ? 'Mais um e o freguês deixa gorjeta.' : 'A cada 3 seguidos, o freguês deixa gorjeta.'}</small></span>` : `<span><small>Acerte <b>3 trocos seguidos</b> e o freguês deixa gorjeta.</small></span>`;
-    band.hidden = !temTroco;
+    band.hidden = !temTroco || (CEL.on() && !c.troco.length);   // celular: a faixa só aparece quando já tem troco no balcão
     if (temTroco) band.innerHTML = `<span>No balcão:</span>${c.troco.length ? c.troco.map((v, i) => peca(v, `data-rm="${i}" aria-label="Tirar ${v}"`)).join('') : '<em>nada ainda</em>'}`;
     gav.classList.toggle('aberta', temTroco && !fora);
     const moedas = (S.gaveta1 || 0) - c.troco.filter(v => v === 1).length;
@@ -1054,7 +1114,7 @@
       if (e.app) tickEntregador(e, dt, fim);
       if (e.mo && fim) moChegou(e);
       if (e.encZ) { if (fim && !e.encFeito) { e.encFeito = true; e.fica = 4.5; resolveEnc(e); } else if (e.encFeito && !e.saiu && (e.fica -= dt) <= 0) { e.saiu = true; e.path = [[47 + FX, 20], [47 + FX, -8]]; } }
-      if (e.falaEm != null && Math.abs(e.y - e.falaEm) < 1) { diz(e, e.frase || fala('passa'), 2.6); e.falaEm = null; if (e.par) { const o = e.par; setTimeout(() => { if (passantes.includes(o)) diz(o, o.resposta, 2.8); }, 1700); } }
+      if (e.falaEm != null && Math.abs(e.y - e.falaEm) < 1) { dizAmb(e, e.frase || fala('passa'), 2.6); e.falaEm = null; if (e.par) { const o = e.par; setTimeout(() => { if (passantes.includes(o) && !CEL.on()) diz(o, o.resposta, 2.8); }, 1700); } }
       if (e.damiao && fim && e.estado === 'chegando') {
         const enc = S.enc; if (enc) { S.estoque[enc.id] = Math.min(dep(), S.estoque[enc.id] + enc.qtd); recado('Seu Damião', `Deixou ${enc.qtd} de ${PROD[enc.id].nome.toLowerCase()} no depósito.`); S.enc = null; }
         diz(e, 'Deixei no depósito! Até mais.', 3); e.estado = 'saindo';
@@ -1321,6 +1381,13 @@
   const camadaUI = $('#ui');
   const nomeTipo = c => c.nome || ({ avexado: 'Avexado', pirangueiro: 'Pirangueiro', fofoqueira: 'Fofoqueira', comum: 'Freguês', fixo: 'Freguês' })[c.tipo] || 'Freguês';
   function limpa(e) { if (e.fala) { e.fala.remove(); e.fala = null; } if (e.pb) { e.pb.remove(); e.pb = null; } if (e.st) { e.st.remove(); e.st = null; } }
+  // celular (Gustavo 11/12): conversa de ambiente (oi, olhar, passante) no máximo uma a cada 7 s e só metade das vezes;
+  // o que importa para jogar (caixa, troco, produto em falta) sempre aparece
+  let ultAmb = 0;
+  function dizAmb(e, txt, seg) {
+    if (CEL.on()) { const t = performance.now(); if (t - ultAmb < 7000 || Math.random() < 0.5) return; ultAmb = t; }
+    diz(e, txt, seg);
+  }
   function diz(e, txt, seg) {
     if (!e.fala) { e.fala = el('div', 'dz'); camadaUI.append(e.fala); }
     e.fala.textContent = txt; e.falaT = seg || 3;
@@ -1684,7 +1751,7 @@
     if (m.dec) return;
     if (m.def.corrida) return iniciaCorrida(m);
     const d = el('div', 'mo-dec'); d.style.setProperty('--c', m.def.cor);
-    d.innerHTML = `<p class="mo-dt">${m.def.texto(m)}</p><div class="mo-ops">${m.def.ops(m).map(([t, , ic], i) => `<button type="button" data-mo="${i}">${ic ? `<img src="${icoP(ic)}" alt="">` : ''}${esc(t)}</button>`).join('')}</div>`;
+    d.innerHTML = `${CEL.on() && m.e && m.e.spec ? `<img class="mo-med" src="${framesRosto(m.e.spec)[2]}" alt="">` : ''}<p class="mo-dt">${m.def.texto(m)}</p><div class="mo-ops">${m.def.ops(m).map(([t, , ic], i) => `<button type="button" data-mo="${i}">${ic ? `<img src="${icoP(ic)}" alt="">` : ''}${esc(t)}</button>`).join('')}</div>`;
     d.onclick = ev => { const b = ev.target.closest('[data-mo]'); if (!b || moAtivo !== m) return; ev.stopPropagation(); const op = m.def.ops(m)[+b.dataset.mo]; moSai(m, op[1]()); };
     camadaUI.append(d); m.dec = d;
     // uma coisa por vez: enquanto a decisão está aberta o relógio para e o resto escurece
@@ -2185,7 +2252,7 @@
     rolaT = requestAnimationFrame(passo);
   }
   const reduz = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const centro = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const centro = el => { if (!el) return [innerWidth / 2, innerHeight / 2]; const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   function noTela(e) { const q = cv.getBoundingClientRect(), [sx, sy] = tela(e.vx != null ? e.vx : e.x, e.vy != null ? e.vy : e.y, 14); return [q.left + sx / cv.width * q.width, q.top + sy / cv.height * q.height]; }
   // algo voa de um ponto a outro da página (moeda, nota, peça)
   function voa(de, para, html, atraso, cls) {
@@ -2216,7 +2283,7 @@
   }
   function bate(el, cls) { if (!el || reduz || (OPC.calmo && cls === 'treme')) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
   function hud() {
-    desenhaEnc();
+    desenhaEnc(); pedeFolha();
     if (!S) return;
     $('#hDia').textContent = DIAS[diaSemana()].slice(0, 3);
     $('#hDiaN').textContent = S.data != null ? fmtData(S.data, true) : 'dia ' + S.dia;
@@ -2229,9 +2296,29 @@
     $('#hApT').textContent = ap < 35 ? 'tranquilo' : ap < 65 ? 'apertado' : 'aperreado'; $('#hApBox').title = `Aperreio: quanto falta para a conta de ${CONTA} no domingo`;
     const bp = $('#bPausa'); bp.classList.toggle('parado', pausado); bp.setAttribute('aria-label', pausado ? 'Continuar' : 'Pausar');
     $('#hVel').textContent = vel + 'x'; $('#bVel').setAttribute('aria-label', 'Velocidade ' + vel + 'x');
+    // celular: um botão só de velocidade e a barra que mudou aparecendo por 3 s embaixo do HUD
+    { const b = $('#bVelC'); b.hidden = fase !== 'expediente' || !CEL.on(); b.classList.toggle('parado', pausado); b.textContent = pausado ? '⏸' : '▶ ' + vel + 'x'; b.setAttribute('aria-label', pausado ? 'Parado. Toque para continuar' : `Velocidade ${vel}x. Toque para mudar`); }
+    if (CEL.on() && fase === 'expediente') {
+      const ag = { Fama: Math.round(S.fama), Capricho: Math.round(capricho()), Aperreio: Math.round(aperreio()) }, an = hud.med;
+      hud.med = ag;
+      if (an) { const k = Object.keys(ag).find(x => Math.abs(ag[x] - an[x]) >= 3); if (k) mostraMed(k, ag[k]); }
+    } else hud.med = null;
     $('#hClima').textContent = S.hoje && fase === 'expediente' ? ({ sol: 'sol', nublado: 'nublado', chuva: 'chuva' })[S.hoje.chove || (S.hoje.clima !== 'chuva') ? S.hoje.clima : 'nublado'] : '';
   }
   $('#bPausa').onclick = () => { pausado = !pausado; hud(); };
+  { const b = el('button', 'num'); b.type = 'button'; b.id = 'bVelC'; b.hidden = true; $('.topbar .info').append(b);
+    b.onclick = () => { if (pausado) { pausado = false; vel = 1; } else if (vel < 3) vel++; else pausado = true; hud(); }; }
+  const hudMed = (() => { const d = el('div'); d.id = 'hudMed'; d.setAttribute('aria-live', 'polite'); document.body.append(d); return d; })();
+  let medT = 0;
+  function mostraMed(k, v) {
+    const cls = { Fama: '', Capricho: 'cap', Aperreio: 'ap' }[k];
+    hudMed.innerHTML = `<span>${k}</span><span class="meter ${cls}"><i style="width:${clamp(v, 0, 100)}%"></i></span><b>${Math.round(clamp(v, 0, 100))}</b>`;
+    if (CEL.on()) {   // celular: logo abaixo do recado (ou do HUD), nunca por cima
+      const r = $('#recado'), rv = r && recAtivo && getComputedStyle(r).display !== 'none' ? r.getBoundingClientRect() : null;
+      hudMed.style.top = ((rv && rv.height ? rv.bottom : 52) + 10) + 'px';
+    }
+    hudMed.classList.add('on'); clearTimeout(medT); medT = setTimeout(() => hudMed.classList.remove('on'), 3000);
+  }
   let menuJ = null, pausaAntes = false;
   function fechaMenuJ() { if (!menuJ) return; menuJ.remove(); menuJ = null; pausado = pausaAntes; hud(); }
   function abreMenuJ() {
@@ -2242,8 +2329,10 @@
     menuJ.style.top = r.bottom + 10 + 'px'; menuJ.style.right = Math.max(8, innerWidth - r.right - 8) + 'px';
     const so = SOM.estado(), ck = (k, on, t, sub) => `<label class="op"><input type="checkbox" data-op="${k}"${on ? ' checked' : ''}><span><b>${t}</b><small>${sub}</small></span></label>`;
     const sl = (k, v, t, on) => `<label class="vol"><span><b>${t}</b><em class="num" data-vv="${k}">${on ? Math.round(v * 100) + '%' : 'desligada'}</em></span><input type="range" min="0" max="100" step="5" value="${Math.round(v * 100)}" data-vol="${k}"${on ? '' : ' disabled'}></label>`;
+    const lojaCel = CEL.on() && S && fase !== 'inicio' ? `<section class="mj-loja"><h5>A loja</h5>${[['Fama', S.fama, '', $('#hFamaT').textContent], ['Capricho', capricho(), 'cap', $('#hCapT').textContent], ['Aperreio', aperreio(), 'ap', $('#hApT').textContent]].map(([t, v, c, txt]) => `<div class="mj-med"><span><b>${t}</b><small>${esc(txt)}</small></span><span class="meter ${c}"><i style="width:${clamp(Math.round(v), 0, 100)}%"></i></span></div>`).join('')}
+        ${fase === 'noite' ? '<button type="button" class="bt-sec" data-m="olha">Olhar a loja</button>' : ''}</section>` : '';
     menuJ.innerHTML = `<header class="mj-h"><b class="mj-t">Configurações</b><button type="button" class="ic mini mj-x" data-m="fecha" aria-label="Fechar">✕</button></header>
-      <section><h5>Som</h5>${sl('mus', so.vm, 'Música', so.mus)}${sl('sfx', so.vf, 'Efeitos', so.sfx)}
+      ${lojaCel}<section><h5>Som</h5>${sl('mus', so.vm, 'Música', so.mus)}${sl('sfx', so.vf, 'Efeitos', so.sfx)}
         ${ck('fala', so.fala, 'Murmúrio nas falas', 'O blá-blá-blá baixinho quando alguém fala.')}</section>
       <section><h5>Jogo</h5>${ck('auto', OPC.auto, 'Troco automático', 'A gaveta separa o troco sozinha. Você só clica em Entregar.')}
         ${ck('visor', OPC.visor, 'Visor mostra o troco', 'Mesmo sem consertar a registradora.')}
@@ -2267,6 +2356,7 @@
       if (ev.target.closest('[data-m=sair]')) sairMenu();
       else if (ev.target.closest('[data-m=fecha]')) fechaMenuJ();
       else if (ev.target.closest('[data-m=tut]')) { fechaMenuJ(); tutorial(true); }
+      else if (ev.target.closest('[data-m=olha]')) { fechaMenuJ(); olhaLoja(); }
       else if (ev.target.closest('[data-m=apaga]')) { const b = ev.target.closest('[data-m=apaga]'); b.outerHTML = `<span class="mj-conf"><small>Apagar ${esc(JOG.nome || 'Cris')} e a partida de vez?</small><button type="button" class="perigo" data-m="apagaJa">Apagar</button><button type="button" class="leve2" data-m="naoApaga">Não</button></span>`; }
       else if (ev.target.closest('[data-m=naoApaga]')) { fechaMenuJ(); abreMenuJ(); }
       else if (ev.target.closest('[data-m=apagaJa]')) { const id = SLOT; sairMenu(true); apaga(id); telaMenu(); }
@@ -2478,6 +2568,18 @@
     const prox = etapa < 4 ? PASSOS[etapa] : '';
     const passos = `<ol class="et-passos">${PASSOS.map((n, i) => `<li class="${i + 1 === etapa ? 'on' : i + 1 < etapa ? 'feito' : ''}"><button type="button" data-ir="${i + 1}" ${i + 1 > etapa ? 'disabled' : ''}><b>${i + 1 < etapa ? '✓' : i + 1}</b><span>${n}</span></button></li>`).join('')}</ol>`;
     const corpo = [null, etapaCarta, etapaVisual, etapaTino, etapaNegocio][etapa]();
+    if (CEL.on()) {
+      // celular: barra fina (‹ voltar na borda, "Etapa n de 4" e quatro pontinhos no eixo), ação principal no rodapé
+      const pontos = PASSOS.map((n, i) => `<i class="${i + 1 === etapa ? 'on' : i + 1 < etapa ? 'feito' : ''}" aria-hidden="true"></i>`).join('');
+      const pe = etapa === 3 ? `<button type="button" class="prim et-go" data-nav="1">Escolher este tino</button>`
+        : etapa === 4 ? `<button type="button" class="prim et-go" data-abre="${JOG.negocio === 'barraca' ? 'barraca' : 'bodega'}">${NEG_INFO[JOG.negocio === 'barraca' ? 'barraca' : 'bodega'].cta}</button>`
+        : `<button type="button" class="prim et-go" data-nav="1">Próximo: ${prox.toLowerCase()} ›</button>`;
+      escolhaEl.innerHTML = `<header class="et-top cel-top">${volta ? `<button type="button" class="es-volta" data-nav="-1" aria-label="Voltar: ${volta}">‹</button>` : '<span class="cel-vz"></span>'}
+          <span class="cel-et"><small>Etapa ${etapa} de 4</small><span class="cel-pts">${pontos}</span></span><span class="cel-vz"></span></header>
+        ${etapa === 1 ? '<button type="button" class="et-rapido cel-rapido" data-rapido="1">Início rápido ⚡</button>' : ''}
+        <div class="et-corpo et-${etapa}">${corpo}</div>
+        <footer class="et-pe">${pe}</footer>`;
+    } else
     escolhaEl.innerHTML = `<header class="et-top">${volta ? `<button type="button" class="es-volta" data-nav="-1">‹ ${volta}</button>` : '<span></span>'}${passos}<small class="et-n">Etapa ${etapa} de 4</small></header>
       <div class="et-corpo et-${etapa}">${corpo}</div>
       <footer class="et-pe">
@@ -2488,6 +2590,7 @@
     if (etapa === 2) prevCria();
     if (etapa === 4) setTimeout(() => { for (const k in NEG_INFO) { const d = ilustra(k), a = escolhaEl.querySelector(`[data-ilu="${k}"]`), b = escolhaEl.querySelector(`[data-dentro="${k}"]`); if (a) a.src = d.fora; if (b) b.src = d.dentro; } }, 30);
     escolhaEl.onclick = cliqueCria; escolhaEl.oninput = digitaCria;
+    if (CEL.on()) ligaCriaCel();
     encaixaCria(); setTimeout(encaixaCria, 150); setTimeout(encaixaCria, 700);
     const f = escolhaEl.querySelector('.et-go, .es-go'); if (f) f.focus({ preventScroll: true });
   }
@@ -2510,12 +2613,39 @@
     else if (b.dataset.parte) { abaCria = b.dataset.parte; reabreCria(); }
     else if (b.dataset.gira) { girar += +b.dataset.gira; prevCria(); }
     else if (b.dataset.dado) { const k = b.dataset.dado; JOG[k] = pick(SUG[k].filter(v => v !== JOG[k])); reabreCria(); }
+    else if (b.dataset.vermais) { const d = escolhaEl.querySelector(`.es-${b.dataset.vermais} .es-mais-in`); if (d) CEL.janela(`Por dentro ${b.dataset.vermais === 'barraca' ? 'da barraca' : 'da bodega'}`, `<figure class="cj-fig"><img src="${(escolhaEl.querySelector(`[data-dentro="${b.dataset.vermais}"]`) || {}).src || ''}" alt=""></figure><div class="es-mais-in">${d.innerHTML}</div>`, { cls: 'cj-neg' }); }
+    else if (b.dataset.tino && CEL.on()) { const ks = Object.keys(TINOS), car = escolhaEl.querySelector('.car'); if (car && car._car) car._car.vai(ks.indexOf(b.dataset.tino)); }
     else if (b.dataset.tino) { JOG.dom = b.dataset.tino; reabreCria(); }
     else if (b.dataset.tpag) { tinoPag = clamp(tinoPag + +b.dataset.tpag, 0, Math.ceil(Object.keys(TINOS).length / 2) - 1); SOM.fx('clique'); reabreCria(); }
     else if (b.dataset.tpg) { tinoPag = +b.dataset.tpg; reabreCria(); }
     else if (b.dataset.abre) {
       JOG.negocio = b.dataset.abre; JOG.nome = (JOG.nome.trim() || 'Cris').slice(0, 14); SLOT = 'p' + Date.now();
       fechaEscolha(); usaNegocio(JOG.negocio); novoJogo(); preparaCanvas(); preparo();
+    }
+  }
+  // celular: liga os carrosséis da criação (o card à vista é o escolhido) e o giro do boneco com o dedo
+  function ligaCriaCel() {
+    if (etapa === 3) {
+      const ks = Object.keys(TINOS);
+      CEL.liga(escolhaEl.querySelector('.et-tino'), { i: Math.max(0, ks.indexOf(JOG.dom)), muda: k => {
+        JOG.dom = ks[k];
+        escolhaEl.querySelectorAll('.tino2').forEach(c => { const on = c.dataset.tino === JOG.dom; c.classList.toggle('on', on); c.setAttribute('aria-checked', on); const s2 = c.querySelector('.t2-sel'); if (s2) s2.textContent = on ? '✓ Esse é o seu tino' : 'Escolher esse'; });
+        const f = escolhaEl.querySelector('.et-frase b'); if (f) f.textContent = TINOS[JOG.dom].frase;
+      } });
+      // o card à vista já é o escolhido
+      const c0 = escolhaEl.querySelector(`.tino2[data-tino="${JOG.dom}"]`); if (c0) c0.classList.add('on');
+    }
+    if (etapa === 4) {
+      const ks = Object.keys(NEG_INFO), go = escolhaEl.querySelector('.et-pe .et-go');
+      CEL.liga(escolhaEl.querySelector('.et-4'), { i: Math.max(0, ks.indexOf(JOG.negocio)), muda: k => { JOG.negocio = ks[k]; if (go) { go.dataset.abre = ks[k]; go.textContent = NEG_INFO[ks[k]].cta; } } });
+    }
+    if (etapa === 2) {
+      const bo = escolhaEl.querySelector('.vs-boneco'); if (!bo) return;
+      let x0 = null, moveu = false;
+      bo.addEventListener('pointerdown', ev => { x0 = ev.clientX; moveu = false; });
+      bo.addEventListener('pointermove', ev => { if (x0 == null) return; const dx = ev.clientX - x0; if (Math.abs(dx) > 36) { girar += dx < 0 ? 1 : -1; x0 = ev.clientX; moveu = true; prevCria(); } });
+      addEventListener('pointerup', () => { x0 = null; });
+      bo.addEventListener('click', ev => { if (moveu) { ev.stopPropagation(); ev.preventDefault(); moveu = false; } }, true);
     }
   }
   function digitaCria(e) {
@@ -2531,7 +2661,7 @@
   // etapa 1: a carta
   function etapaCarta() {
     const campo = k => `<span class="lacuna" style="--w:${larg(JOG[k])}ch"><input data-c="${k}" list="dl-${k}" value="${esc(JOG[k])}" aria-label="${k}"><datalist id="dl-${k}">${SUG[k].map(v => `<option value="${esc(v)}">`).join('')}</datalist><button type="button" class="dado" data-dado="${k}" title="Sortear" aria-label="Sortear">⚂</button></span>`;
-    return `<div class="et-carta"><p class="et-dica">Escreva pra Painho e Mainha. Clique nas lacunas pra mudar, ou jogue o dado. Em “de vocês” dá pra escolher filho, filha ou não dizer.</p>
+    return `<div class="et-carta"><p class="et-dica">Escreva pra Painho e Mainha. ${CEL.toque ? 'Toque' : 'Clique'} nas lacunas pra mudar, ou jogue o dado. Em “de vocês” dá pra escolher filho, filha ou não dizer.</p>
       <section class="carta">
         <p class="cab">Vixe, Faliu! · ${DIAS[0].toLowerCase()} de manhã</p>
         <p class="ola">Painho, Mainha,</p>
@@ -2600,7 +2730,7 @@
         <div class="vs-acoes"><div class="vs-gira"><button type="button" data-gira="-1" aria-label="Girar para a esquerda">‹</button><span>Girar</span><button type="button" data-gira="1" aria-label="Girar para a direita">›</button></div>
           <button type="button" class="vs-sorteia" data-sorteia="1"><span aria-hidden="true">⚂</span> Sortear visual</button></div></div>
       <div class="vs-painel">
-        <header class="vs-cab"><small>Caderno de moldes</small><h3>${PARTES[abaCria].nome}</h3><p>Clique numa parte do boneco ou escolha aqui.</p></header>
+        <header class="vs-cab"><small>Caderno de moldes</small><h3>${PARTES[abaCria].nome}</h3><p>${CEL.toque ? 'Toque' : 'Clique'} numa parte do boneco ou escolha aqui.</p></header>
         <nav class="vs-partes" aria-label="Partes">${Object.entries(PARTES).map(([k, p]) => `<button type="button" data-parte="${k}" aria-pressed="${abaCria === k}">${p.nome}</button>`).join('')}</nav>
         <div class="vs-opc">${OPC[abaCria]}</div></div></div>`;
   }
@@ -2629,6 +2759,9 @@
         <span class="t2-l ruim"><i aria-hidden="true">▼</i><span><small>Cobra</small>${x.contraTxt}</span></span>
         <span class="t2-ex"><small>Na prática</small>${TINO_EX[k] || ''}</span>
         <span class="t2-sel">${on ? '✓ Esse é o seu tino' : 'Escolher esse'}</span></button>`; };
+    if (CEL.on()) return `<div class="et-tino">
+      <header class="et-cab"><p class="et-frase">“…eu tenho tino mesmo é pra <b>${t.frase}</b>.”</p></header>
+      ${CEL.html(ks.map(card), 'Tinos')}</div>`;
     return `<div class="et-tino">
       <header class="et-cab"><small class="et-kick">Escolha o seu tino</small><p class="et-frase">“…eu tenho tino mesmo é pra <b>${t.frase}</b>.”</p>
       <p class="et-dica">Tino é o jeito que você tem pra coisa. Vale a partida inteira. Todo tino ajuda num canto e cobra noutro.</p></header>
@@ -2669,9 +2802,11 @@
             <h4>Pra crescer depois</h4><div class="es-maq">${maqs.map(m => `<span title="${esc(g.MAQ[m].nome)}"><img src="${icoM(m)}" alt=""><em>${esc(g.MAQ[m].nome)}</em></span>`).join('')}</div>
             <h4>Cuidado com</h4><p class="es-perigo">${t.perigo}</p>
           </div></details>
+          ${CEL.on() ? `<button type="button" class="bt-ter es-vermais" data-vermais="${k}">Ver mais sobre ${t.nome === 'Bodega' ? 'a bodega' : 'a barraca'}</button>` : ''}
           <button type="button" class="prim es-go" data-abre="${k}">${t.cta}</button>
         </div></article>`;
     };
+    if (CEL.on()) return `<h1 class="es-tit">Onde ${esc(JOG.nome || 'Cris')} vai começar?</h1>${CEL.html(Object.entries(NEG_INFO).map(lado), 'Negócios')}`;
     return `<h1 class="es-tit">Onde ${esc(JOG.nome || 'Cris')} vai começar?</h1><div class="es-lados">${Object.entries(NEG_INFO).map(lado).join('')}</div>`;
   }
 
@@ -2829,6 +2964,27 @@
     if (!S.folhetos || !S.folhetos.length) S.folhetos = sorteiaFolhetos();
     const cs = S.folhetos.map(id => CARTAS.find(c => c.id === id)).filter(Boolean);
     const mit = cs.some(c => c.rar === 'mitica'), rara = cs.some(c => c.rar === 'rara');
+    const folhetoH = (c, i) => `<button type="button" class="folheto rar-${c.rar}" data-carta="${c.id}" style="--papel:${c.rar === 'comum' ? '#ece5d2' : c.papel};--tinta:${c.papel};--rot:${[-1.2, 0.6, 1.4][i]}deg">
+        <span class="fo-n"><span>Folheto nº ${S.dia * 3 + i}</span><em class="fo-rar">${RARIDADE[c.rar].nome}</em></span>
+        ${c.rar !== 'comum' ? `<span class="fo-selo" aria-hidden="true">${c.rar === 'mitica' ? 'MÍTICO' : 'RARO'}</span>` : ''}
+        <b class="fo-t">${esc(c.titulo)}</b>
+        <span class="fo-arte"><img src="${arteCarta(c)}" alt=""></span>
+        <i class="fo-v">${c.verso.map(esc).join('<br>')}</i>
+        <span class="fo-ef"><span class="bom">${esc(c.bom)}</span>${c.ruim ? `<span class="ruim">${esc(c.ruim)}</span>` : '<span class="sem-ruim">Sem lado ruim</span>'}</span>
+        <span class="fo-go">Levar este · 1 conto</span></button>`;
+    if (CEL.on()) {
+      // celular: tela cheia, um folheto grande por vez; a ação fica no rodapé
+      abre(`<div class="folhetos-t"><h2>Folhetos do dia</h2><p class="cel-fala"><b>Mainha:</b> ${mit ? 'Vixe! Tem folheto mítico hoje!' : rara ? 'Tem folheto raro na banca, meu bem!' : 'Leve um, que muda o dia de hoje!'}</p></div>
+        <div class="cel-fol">${CEL.html(cs.map((c, i) => folhetoH(c, i).replace('<button type="button" class="folheto', '<div class="folheto').replace(/<span class="fo-go">([^<]*)<\/span><\/button>$/, '<button type="button" class="prim fo-levar" data-levar="1">$1</button></div>')), 'Folhetos')}</div>`, '.fo-levar');
+      const st = CEL.liga(painel.querySelector('.cel-fol'), { i: 0 });
+      painel.onclick = ev => {
+        const lev = ev.target.closest('[data-levar]');
+        if (!lev) return;
+        const c = cs[st ? st.i : 0]; if (!c) return;
+        painel.onclick = null; SOM.fx('compra'); META.lidos = META.lidos || {}; META.lidos[c.id] = (META.lidos[c.id] || 0) + 1; gravaMeta(); aplicaCarta(c); S.caixa -= 1; salva(); desenhaPreparo(); hud();
+      };
+      return;
+    }
     abre(`<div class="folhetos-t"><h2>Folhetos do dia</h2><p>O vendedor de cordel passou na porta antes do galo cantar. Leve um: ele muda só o dia de hoje.${mit ? ' <b class="fo-aviso mit">Vixe! Tem um folheto mítico hoje.</b>' : rara ? ' <b class="fo-aviso">Tem folheto raro na banca.</b>' : ''}</p>
       <p class="fo-monte">${S.monte.length} folhetos no monte até ele embaralhar de novo</p></div>
       <div class="folhetos">${cs.map((c, i) => `<button type="button" class="folheto rar-${c.rar}" data-carta="${c.id}" style="--papel:${c.rar === 'comum' ? '#ece5d2' : c.papel};--tinta:${c.papel};--rot:${[-1.2, 0.6, 1.4][i]}deg">
@@ -2954,6 +3110,28 @@
     const cad = itens.map(k => `<li><button type="button" class="cd-lixo" data-lixo="${k}" aria-label="Tirar ${esc(PROD[k].nome)} da compra" title="Tirar da compra"></button><span>${compra[k]} ${esc(PROD[k].nome.toLowerCase())}</span><b class="num">${compra[k] * custo(k)}</b></li>`).join('');
     const esteira = itens.map((k, n) => `<span class="et-it" style="--i:${n}" data-k="${k}"><img src="${icoP(k)}" alt=""><b class="num">${compra[k]}</b></span>`).join('');
     const ca = h.carta && CARTAS.find(c => c.id === h.carta.id);
+    const modalH = foco ? `<div class="dp-modal" data-fecha="1"><div class="dp-mcx" role="dialog" aria-modal="true" aria-label="${esc(PROD[selP].nome)}"><button type="button" class="dp-x" data-fecha="1" aria-label="Fechar">×</button>${foco}<button type="button" class="prim dp-ok" data-fecha="1">${compra[selP] ? 'Pôr no carrinho e voltar' : 'Voltar às prateleiras'}</button></div></div>` : '';
+    if (CEL.on()) {
+      // celular: tela cheia. Corredores numa faixa, prateleira do corredor em grade de 3, caderneta numa barra fixa, "Abrir" no rodapé
+      const nIt = itens.reduce((a, k) => a + compra[k], 0);
+      abre(`<div class="dp dp-cel" aria-label="Atacado do Seu Damião">
+        <header class="dp-ct"><h2>Atacado do Seu Damião</h2><p class="cel-fala"><b>Seu Damião:</b> ${esc(falaDamiao(tot))}</p></header>
+        <nav class="dp-cats" role="tablist" aria-label="Corredores">${corrs.map(c => `<button type="button" role="tab" data-corn="${c}" aria-selected="${c === corredor}"><img src="${icoP(ICC[c])}" alt=""><span>${CATS[c].nome}</span></button>`).join('')}</nav>
+        <section class="dp-c dp-c1" aria-label="${CATS[corredor].nome}"><header class="dp-ch">${lugaresDe(corredor)}</header><div class="dp-tab">${prodsDe(corredor).map(item).join('')}</div></section>
+        <button type="button" class="dp-cadbar" data-cad="1"><span><b>Caderneta</b> · ${nIt ? `${nIt} ${nIt === 1 ? 'item' : 'itens'} · <b class="num">${tot}</b> contos` : 'nada anotado'}</span><span>sobra <b class="num ${sobra < CONTA ? 'neg' : ''}">${sobra}</b> ›</span></button>
+        <footer class="cel-pe"><button type="button" class="prim cel-acao" id="bAbre">${itens.length ? `Abrir ${ehBarraca() ? 'a barraca' : 'a bodega'} · ${tot} contos` : `Abrir sem comprar nada`}</button></footer>
+        ${modalH}</div>`, selP ? '.dp-modal .dp-bt.mais, .dp-modal .dp-ok' : '#nada');
+      painel.classList.add('dp-painel');
+      painel.querySelector('.dp-cadbar').onclick = ev => {
+        ev.stopPropagation();
+        CEL.janela('Caderneta', `<div class="dp-cad"><p class="cd-l"><span>Tenho no banco</span><b class="num">${Math.round(S.caixa)}</b></p>
+            ${cad ? `<ul>${cad}</ul>` : '<p class="cd-vazio">nada anotado ainda</p>'}
+            <p class="cd-l menos"><span>Vou gastar</span><b class="num">− ${tot}</b></p>
+            <p class="cd-l sobra ${sobra < CONTA ? 'alerta' : ''}"><span>Vai sobrar</span><b class="num">${sobra}</b></p>
+            <p class="cd-al">${sobra < CONTA ? `faltam ${CONTA - sobra} pro aluguel de domingo` : 'aluguel de domingo garantido ✓'}</p></div>`,
+          { cls: 'cj-cad', clique: e2 => { const l = e2.target.closest('[data-lixo]'); if (!l) return; compra[l.dataset.lixo] = 0; SOM.fx('clique'); CEL.fechaJanela(); desenhaPreparo(); painel.querySelector('.dp-cadbar').click(); } });
+      };
+    } else
     abre(`<div class="dp" aria-label="Atacado do Seu Damião">
       <header class="dp-top"><div class="dp-placa"><small>Atacado do</small><b>Seu Damião</b></div>
         <p class="dp-jornal"><span>${{ sol: '☀', nublado: '☁', chuva: '☂' }[h.prev] || '☁'} ${prev}</span>${ehBarraca() && h.mare ? `<span>🌊 Maré alta ${h.mare}h–${h.mare + 2}h</span>` : ''}<span>📰 ${esc(h.nota)}</span>${ca ? `<span>📜 ${esc(ca.titulo)}</span>` : ''}</p></header>
@@ -2976,7 +3154,7 @@
           <div class="dp-esteira ${itens.length ? '' : 'vazia'}" aria-hidden="true"><div class="et-fila">${esteira || '<em>a esteira tá vazia</em>'}</div><div class="et-borr"><span class="dp-cx"></span></div></div>
           <button type="button" class="prim dp-abre" id="bAbre">${itens.length ? `Fechar a conta · ${tot} contos` : 'Abrir sem comprar nada'}</button>
         </aside>
-      </div>${foco ? `<div class="dp-modal" data-fecha="1"><div class="dp-mcx" role="dialog" aria-modal="true" aria-label="${esc(PROD[selP].nome)}"><button type="button" class="dp-x" data-fecha="1" aria-label="Fechar">×</button>${foco}<button type="button" class="prim dp-ok" data-fecha="1">${compra[selP] ? 'Pôr no carrinho e voltar' : 'Voltar às prateleiras'}</button></div></div>` : ''}</div>`, painel.hidden ? '#bAbre' : (selP ? '.dp-modal .dp-bt.mais, .dp-modal .dp-ok' : '#nada'));
+      </div>${modalH}</div>`, painel.hidden ? '#bAbre' : (selP ? '.dp-modal .dp-bt.mais, .dp-modal .dp-ok' : '#nada'));
     if (rolouDp) painel.scrollTop = y0Dp;
     painel.classList.add('dp-painel'); encaixa();
     painel.onkeydown = ev => { if (ev.key === 'Escape' && selP) { selP = null; desenhaPreparo(); return; } if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { const bt = painel.querySelector(`[data-cor="${ev.key === 'ArrowRight' ? 1 : -1}"]:not([disabled])`); if (bt) { ev.preventDefault(); bt.click(); } } };
@@ -2996,7 +3174,7 @@
         if (d > 0) d = Math.min(d, dep() - S.estoque[k] - S.prat[k] - compra[k], Math.floor((S.caixa - tot) / custo(k)));
         const n = compra[k] + d;
         if (d === 0 || n < 0) { bate(b, 'nao'); SOM.fx('erro'); return; }
-        ultFx = { t: 'c', d, v: d * custo(k), k }; compra[k] = n; if (d > 0) { SOM.fx('moeda'); voa(centro(painel.querySelector('.dp-fimg img')), centro(painel.querySelector('.dp-cx')), `<img src="${icoP(k)}" alt="" style="width:40px;height:40px;image-rendering:pixelated">`, 0, 'pc-voo'); }
+        ultFx = { t: 'c', d, v: d * custo(k), k }; compra[k] = n; if (d > 0) { SOM.fx('moeda'); voa(centro(painel.querySelector('.dp-fimg img')), centro(painel.querySelector('.dp-cx') || painel.querySelector('.dp-cadbar')), `<img src="${icoP(k)}" alt="" style="width:40px;height:40px;image-rendering:pixelated">`, 0, 'pc-voo'); }
       } else if (b.dataset.p) {
         const k = b.dataset.p, n = S.preco[k] + +b.dataset.d;
         if (n < 1 || n > PROD[k].justo * 2) return;
@@ -3279,7 +3457,7 @@
       requestAnimationFrame(pas);
       painel.querySelectorAll('.nd2-b').forEach((b, j) => setTimeout(() => SOM.fx(j === 4 ? 'moeda' : 'bip'), 250 + j * 260));
     }, 60);
-    const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4">
+    const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4" data-resumo="${Math.round(S.caixa)} de ${CONTA}">
         <h3>A semana</h3>
         <div class="cofre"><span class="cofre-pq"><canvas class="cofre-vit" data-vit="porquinho" aria-hidden="true"></canvas></span>
           <div><b class="num">${Math.round(S.caixa)}</b><span>de ${CONTA} pro aluguel de domingo</span><span class="cofre-bar" aria-hidden="true"><i style="width:${Math.round(cofre * 100)}%"></i></span><small class="${falta ? '' : 'ok'}">${falta ? `faltam ${Math.round(falta)} · ${dl ? `${dl} ${dl === 1 ? 'dia' : 'dias'} até domingo` : 'vence amanhã!'}` : 'aluguel garantido ✓'}</small></div></div>
@@ -3292,7 +3470,7 @@
         <div class="nd2-lucro"><small>Lucro de hoje</small><b class="num ${lucro < 0 ? 'neg' : 'pos'}">${primeiraVez && !reduz && !OPC.calmo ? '0' : sinal(lucro)}</b><span>contos</span><em class="${lucro >= (lucroAnt == null ? lucro : lucroAnt) ? 'sobe' : 'desce'}">${cmp}</em></div>
         <div class="nd2-pais"><img src="${rostoDev(PAIS[humor === 'triste' ? 'painho' : 'mainha'])}" alt=""><div class="nd2-fala"><q>${reacao}</q><p>${esc(dica)}</p></div><small>${humor === 'triste' ? 'Painho' : 'Mainha'}</small></div>
       </section>
-      <article class="nd2-b nd2-gav" style="--d:1">
+      <article class="nd2-b nd2-gav" style="--d:1" data-resumo="+${Math.round(entrou)} −${Math.round(saiu)}">
         <h3>A gaveta</h3>
         <div class="gv">
           <div class="gv-col ent"><p class="gv-k">Entrou</p><b class="gv-tot num">+${Math.round(entrou)}</b><ul>${ent.map(x => tile(x, '+')).join('') || '<li class="vz">nada</li>'}</ul></div>
@@ -3302,11 +3480,11 @@
           <div class="gv-res ${lucro < 0 ? 'neg' : ''}"><p class="gv-k">Sobrou</p><b class="num">${sinal(lucro)}</b><small>contos na gaveta</small></div>
         </div>
       </article>
-      ${F.ponto2 || (F.equipe && F.equipe.length) ? `<article class="nd2-b nd2-time" style="--d:1.5">
+      ${F.ponto2 || (F.equipe && F.equipe.length) ? `<article class="nd2-b nd2-time" style="--d:1.5" data-tit="${F.ponto2 ? 'O outro ponto' : 'A equipe'}" data-resumo="${F.ponto2 ? sinal(F.ponto2.lucro) : (F.equipe || []).length + ' na equipe'}">
         ${F.ponto2 ? `<div class="tm-p2"><canvas class="tm-vit" data-vit="ponto:${F.ponto2.neg}" aria-hidden="true"></canvas><div><h3>O outro ponto</h3><p><b>${F.ponto2.quem}</b> tocou ${F.ponto2.neg === 'barraca' ? 'a barraca' : 'a bodega'} hoje (${{ sol: '☀️ sol', nublado: '⛅ nublado', chuva: '🌧️ chuva' }[F.ponto2.clima]}).</p><b class="num tm-l ${F.ponto2.lucro < 0 ? 'neg' : ''}">${sinal(F.ponto2.lucro)}</b><small>contos de lucro, já no banco</small></div></div>` : ''}
         ${F.equipe && F.equipe.length ? `<div class="tm-eq"><h3>A equipe</h3><ul>${F.equipe.map(f => `<li><b>${esc(f.nome)}</b><span>${f.feitos} ${f.feitos === 1 ? 'tarefa' : 'tarefas'} no dia</span><small>−${f.sal} de salário</small></li>`).join('')}</ul></div>` : ''}
       </article>` : ''}
-      <article class="nd2-b nd2-fre" style="--d:2">
+      <article class="nd2-b nd2-fre" style="--d:2" data-resumo="${nAt} ${nAt === 1 ? 'comprou' : 'compraram'}${nEm ? ` · ${nEm} embora` : ''}">
         <h3>A freguesia</h3>
         <p class="fre-n"><b class="num">${nAt}</b> compraram${nEm ? ` · <b class="num cz">${nEm}</b> foram embora` : ''}</p>
         <div class="pf-row">${bon(nAt, '')}</div>
@@ -3314,7 +3492,7 @@
         ${porB > 1 ? '<small class="pf-leg">cada boneco = 2 fregueses</small>' : ''}
       </article>
       ${semanaH}
-      <article class="nd2-b nd2-pra" style="--d:3">
+      <article class="nd2-b nd2-pra" style="--d:3" data-resumo="${falt.length ? `faltou ${falt.length === 1 ? esc(PROD[falt[0][0]].nome.toLowerCase()) : falt.length + ' coisas'}` : 'nada faltou'}">
         <h3>A prateleira</h3>
         <div class="pra"><div><small>O que mais deu lucro</small>${podH}</div>
         <div><small>O que faltou</small>${faltH}</div></div>
@@ -3390,7 +3568,7 @@
   // quando o próximo dia jogado não é amanhã: o que vai passar até lá
   function calendarioH() {
     const PR = proxPasso(), n = PR.passo - 1, so = lucroSozinha() * n, fica = S.caixa + so - PR.aluguel;
-    return `<section class="nd-cal nd2-b" style="--d:4">
+    return `<section class="nd-cal nd2-b" style="--d:4" data-tit="Até o próximo dia" data-resumo="${fmtData(S.data + PR.passo, true)}">
         <div class="nd-cal-d"><small>Próximo dia jogado</small><b>${fmtData(S.data + PR.passo)}</b><span>${DIAS[(S.data + PR.passo) % 7]} · daqui a ${PR.passo} dias</span></div>
         <div class="nd-cal-t"><b>${n} ${n === 1 ? 'dia passa' : 'dias passam'} com ${eraDe(S.acum || 0).id === 'bodega' ? 'Mainha' : 'a equipe'} tomando conta</b>
           <ul><li><span>A loja vende sozinha, uns</span><b class="num pos">+${so}</b></li><li><span>Aluguel e luz ${PR.semanas ? `(${PR.semanas} ${PR.semanas === 1 ? 'semana' : 'semanas'})` : ''}</span><b class="num ${PR.aluguel ? 'neg' : ''}">${PR.aluguel ? '−' + PR.aluguel : '0'}</b></li><li class="tot"><span>Deve ficar no banco</span><b class="num ${fica < 0 ? 'neg' : ''}">${Math.round(fica)}</b></li></ul>
@@ -3449,6 +3627,15 @@
     const conta = k => { if (k === 'crescer') return (!S.up.andar && temEra('mercadinho') && S.caixa >= ANDAR ? 1 : 0) + ((ehBarraca() ? !S.up.deck && S.caixa >= DECK : !S.up.casa && S.caixa >= CASA) ? 1 : 0); const l = melhoriasTodas().filter(m => (k === 'maq' ? m.k === 'maq' : m.k === k)); return l.filter(m => !m.tem && m.custo <= S.caixa).length; };
     // o que dá pra comprar vem primeiro; o segundo ponto só sobe para o topo quando já pode ser comprado (ou já é seu)
     const heroAcima = !!S.ponto2 || (temEra('emporio') && S.caixa >= PONTO2);
+    if (CEL.on()) {
+      // celular: chips de categoria numa faixa; um card por vez, na largura toda; o segundo ponto bloqueado vai para o fim
+      const cards = corpo.match(/<article class="nm [\s\S]*?<\/article>/g) || [corpo];
+      if (subMel === 'reforma') cards.push(cardNome());
+      if (subMel !== 'crescer') { const hp = heroPonto(); if (heroAcima) cards.unshift(hp); else cards.push(hp); }
+      const CURTO = { equip: 'Equip.' };
+      return `<div class="nm-seg cel-chips" role="tablist">${segs.map(([k, t0]) => { const t = CURTO[k] || t0; const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}">${t}${n ? `<i class="num">${n}</i>` : ''}</button>`; }).join('')}</div>
+        <div class="nm-car">${CEL.html(cards, 'Melhorias')}</div>`;
+    }
     return `${heroAcima ? heroPonto() : ''}<div class="nm-seg" role="tablist">${segs.map(([k, t, d]) => { const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}"><img class="nm-seg-i" src="${k === 'crescer' ? icoM(ehBarraca() ? 'guardasol' : 'casa') : k === 'maq' ? icoM(ehBarraca() ? 'tapioqueira' : 'freezer') : icoE(k === 'equip' ? 'radio' : 'pintura')}" alt=""><b>${t}${n ? `<i class="num">${n}</i>` : ''}</b><small>${d}</small></button>`; }).join('')}</div>
       ${subMel === 'crescer' ? corpo : `<div class="nm-grade">${corpo}</div>`}
       ${subMel === 'reforma' ? cardNome() : ''}
@@ -3828,6 +4015,7 @@
     const i = ABAS_N.findIndex(x => x[0] === abaNoite), prox = ABAS_N[i + 1];
     const nav = ABAS_N.map(([id, t], k) => { const [st, cl] = statusAba(id); return `<button type="button" role="tab" data-aba="${id}" aria-selected="${abaNoite === id}"><span class="nv-i">${svgI(id)}</span><span class="nv-t"><b>${t}</b><small class="${cl}">${st}</small></span></button>`; }).join('');
     const falta = Math.max(0, CONTA - S.caixa);
+    if (CEL.on()) { noiteCel(corpo, fimSemana, pula, PR); avisos = []; return; }
     abre(`<aside class="nt-lado">
         <div class="nt-cab"><p class="nt-k">Noite de dono</p><p class="nt-d">${DIAS[diaSemana()]}, ${fmtData(S.data)} · dia ${S.dia}</p></div>
         <nav class="nt-nav" role="tablist">${nav}</nav>
@@ -3836,7 +4024,6 @@
       </aside>
       <main class="nt-main">
         <header class="nt-h"><h2>${abaNoite === 'dia' ? `${esc(nomeLoja())} fechou` : TIT_N[abaNoite][0]}</h2><p>${TIT_N[abaNoite][1]}</p></header>
-        ${avisos.map(r => `<p class="nt-aviso">${esc(r)}</p>`).join('')}
         <div class="nt-corpo">${corpo}</div>
         <footer class="nt-pe"><nav class="pg-nav" hidden aria-label="Páginas"></nav>
           ${prox ? `<button type="button" class="nt-prox" data-aba="${prox[0]}">${prox[1]} <span aria-hidden="true">›</span></button>` : `<button type="button" class="prim nt-prox" id="bDorme2">${fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo)}` : 'Dormir'} <span aria-hidden="true">›</span></button>`}</footer>
@@ -3850,7 +4037,12 @@
       pg(); setTimeout(pg, 120); painel.querySelectorAll('.nt-corpo img').forEach(im => { if (!im.complete) im.addEventListener('load', pg, { once: true }); });
       painel.querySelectorAll('.nt-corpo details').forEach(d => d.addEventListener('toggle', () => setTimeout(pg, 30))); }
     { const fo = painel.querySelector('details.fofo'); if (fo) fo.ontoggle = () => { fofoAberta = fo.open; }; }
-    painel.onclick = ev => {
+    painel.onclick = cliqueNoite;
+    painel.onkeydown = teclaNoite;
+  }
+  // clique de qualquer botão da noite (computador e celular)
+  function cliqueNoite(ev) {
+      const PR = proxPasso(), fimSemana = PR.semanas > 0 && PR.passo === 1, pula = PR.passo > 1;
       const g = ev.target.closest('[data-bai]');
       if (g) { bairroSel = g.dataset.bai === 'loja' ? null : g.dataset.bai; if (g.dataset.bai === 'loja') { abaNoite = 'melhorar'; subMel = 'crescer'; } return desenhaNoite(); }
       const b = ev.target.closest('button'); if (!b) return;
@@ -3912,9 +4104,100 @@
         avancaData(1); S.dia++; preparo(); return;
       }
       desenhaNoite(); hud();
-      if (celebrar) { const c = painel.querySelector(`[data-card="${celebrar}"]`); celebrar = null; if (c) { c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); bate(c, 'comprou'); if (window.VIT) VIT.pula(c.dataset.card); setTimeout(() => confete0({ __tela: centro(c.querySelector('.nm-foto') || c) }, 22), 120); SOM.fx('zabumba'); } }
+      if (celebrar) { const c = painel.querySelector(`[data-card="${celebrar}"]`); celebrar = null; if (c) { if (!CEL.on()) c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); bate(c, 'comprou'); if (window.VIT) VIT.pula(c.dataset.card); setTimeout(() => confete0({ __tela: centro(c.querySelector('.nm-foto') || c) }, 22), 120); SOM.fx('zabumba'); } }
+  }
+  function teclaNoite(ev) { if (ev.key === 'Enter' && ev.target.id === 'nlIn') { ev.preventDefault(); return painel.querySelector('[data-nl=ok]').click(); } if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('[data-bai]')) { ev.preventDefault(); ev.target.closest('[data-bai]').dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+  }
+  // ===== a noite no celular: tela cheia, barras que abrem uma por vez, janelas para Amanhã e Ver as contas,
+  // barra do banco com Dormir e, embaixo, a navegação de 5 (Dia, Melhorar, Equipe, Bairro, Mais)
+  const NAV_CEL = [['dia', 'Dia'], ['melhorar', 'Melhorar'], ['equipe', 'Equipe'], ['bairro', 'Bairro'], ['mais', 'Mais']];
+  let carMel = {};
+  function noiteCel(corpo, fimSemana, pula, PR) {
+    const maisOn = abaNoite === 'caderno' || abaNoite === 'album';
+    const nav = NAV_CEL.map(([id, t]) => `<button type="button" role="tab" ${id === 'mais' ? 'data-mais="1"' : `data-aba="${id}"`} aria-selected="${id === abaNoite || (id === 'mais' && maisOn)}"><span class="nv-i">${svgI(id === 'mais' ? 'caderno' : id)}</span><span>${id === 'mais' && maisOn ? TIT_N[abaNoite][0].split(' ')[0] : t}</span></button>`).join('');
+    const dorme = fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo, true)}` : 'Dormir';
+    abre(`<div class="nt-cel nt-${abaNoite}">
+        <header class="nt-h"><h2>${abaNoite === 'dia' ? 'Como foi o dia' : TIT_N[abaNoite][0]}</h2></header>
+        <div class="nt-corpo">${corpo}</div>
+        <div class="nt-pe"><div class="nt-bancoc"><b class="num ${S.caixa < 0 ? 'neg' : ''}">${milhar(S.caixa)}</b><small>no banco</small></div><button type="button" class="prim" id="bDorme">${dorme}</button></div>
+        <nav class="nt-barra" role="tablist" aria-label="Noite">${nav}</nav></div>`, '#nada');
+    painel.classList.add('nt', 'nt-celp');
+    // abas de lista (Equipe, Caderninho, Álbum): os cards viram carrossel, um por vez; nada rola para baixo
+    const carros = [];
+    const fazCar = (itens, rotulo, onde, chave) => {
+      if (!itens.length || !onde) return;
+      const w = el('div', 'cel-car cel-car-' + chave); onde.before(w);
+      w.append(CEL.embrulha(itens, rotulo));
+      carros.push([w, chave]);
     };
-    painel.onkeydown = ev => { if (ev.key === 'Enter' && ev.target.id === 'nlIn') { ev.preventDefault(); return painel.querySelector('[data-nl=ok]').click(); } if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest('[data-bai]')) { ev.preventDefault(); ev.target.closest('[data-bai]').dispatchEvent(new MouseEvent('click', { bubbles: true })); } };
+    if (abaNoite === 'equipe') {
+      const gs = [...painel.querySelectorAll('.pen-g')];
+      const its = [];
+      gs.forEach((g, gi) => { const tit = g.previousElementSibling && g.previousElementSibling.matches('.cr-tit') ? g.previousElementSibling : null;
+        const nome = tit ? (tit.firstChild && tit.firstChild.nodeType === 3 ? tit.firstChild.textContent : tit.textContent).trim() : '';
+        [...g.children].forEach(a => { if (nome) a.prepend(el('small', 'cel-kick', nome)); its.push(a); }); });
+      if (gs.length) { fazCar(its, 'Equipe', gs[0].previousElementSibling && gs[0].previousElementSibling.matches('.cr-tit') ? gs[0].previousElementSibling : gs[0], 'equipe');
+        painel.querySelectorAll('.nt-corpo > .cr-tit, .nt-corpo > .pen-g').forEach(x => x.remove()); }
+    } else if (abaNoite === 'caderno') {
+      const ul = painel.querySelector('.cad3 ul'); if (ul) fazCar([...ul.children], 'Caderninho', ul, 'caderno'), ul.remove();
+    } else if (abaNoite === 'album') {
+      const lv = painel.querySelector('.alb-livro'), sab = painel.querySelector('.album > .sab');
+      if (lv) { const pgs = [...lv.querySelectorAll(':scope > .alb-pg')]; if (sab) pgs.push(sab); fazCar(pgs, 'Álbum', pgs[0], 'album'); }
+    }
+    if (window.VIT) VIT.liga(painel, ehBarraca() ? 'barraca' : 'bodega');
+    for (const [w, k] of carros) CEL.liga(w, { i: Math.min(carMel['_' + k] || 0, w.querySelectorAll('.car-it').length - 1), muda: i => { carMel['_' + k] = i; } });
+    // avisos da noite viram um toast que some sozinho (não empurram a tela; nada rola para baixo)
+    const chA = S.dia + '|' + avisos.join('|');
+    if (avisos.length && noiteCel.vistos !== chA) {
+      noiteCel.vistos = chA;
+      const t = el('div', 'nt-toast'); t.setAttribute('role', 'status');
+      t.innerHTML = avisos.map(r => `<p>${esc(r)}</p>`).join('');
+      document.body.append(t); requestAnimationFrame(() => t.classList.add('on'));
+      const tira = () => { t.classList.remove('on'); setTimeout(() => t.remove(), 300); };
+      t.onclick = tira; setTimeout(tira, 5000);
+    }
+    // Como foi o dia: "O que te espera amanhã" e "Ver as contas" abrem em janela; os blocos viram barras que abrem
+    const fo = painel.querySelector('details.fofo');
+    if (fo) {
+      const sm = fo.querySelector('summary .fo-t small'), n = fofocas().length;
+      const bt = el('button', 'cel-amanha'); bt.type = 'button';
+      bt.innerHTML = `<span><b>O que te espera amanhã</b><small>${sm ? sm.textContent : ''}</small></span><span class="num">${n}</span><span aria-hidden="true">›</span>`;
+      const corpoA = fo.querySelector('.amb-corpo').innerHTML; fo.replaceWith(bt);
+      bt.onclick = ev => { ev.stopPropagation(); CEL.janela('O que te espera amanhã', `<div class="amb-corpo">${corpoA}</div>`, { cls: 'cj-amanha' }); };
+    }
+    const ct = painel.querySelector('details.nd2-contas');
+    if (ct) {
+      const bt = el('button', 'bt-ter cel-contas', 'Ver as contas'); bt.type = 'button';
+      const corpoC = [...ct.children].filter(x => x.tagName !== 'SUMMARY').map(x => x.outerHTML).join(''); ct.replaceWith(bt);
+      bt.onclick = ev => { ev.stopPropagation(); CEL.janela('As contas de hoje', `<div class="nd2-contas">${corpoC}</div>`, { cls: 'cj-contas' }); };
+    }
+    const bl = [...painel.querySelectorAll('.nd2 > .nd2-b:not(.nd2-man)')];
+    if (bl.length) {
+      const caixa = el('div', 'cb-lista');
+      bl[0].before(caixa);
+      for (const a of bl) {
+        const h = a.querySelector(':scope > h3, :scope h3'), tit = a.dataset.tit || (h ? h.textContent : '');
+        const w = el('section', 'cb'); w.innerHTML = `<button type="button" class="cb-h" aria-expanded="false"><span>${esc(tit)}</span><span class="cb-r">${esc(a.dataset.resumo || '')}</span><i aria-hidden="true">▾</i></button><div class="cb-c"></div>`;
+        if (h && !a.dataset.tit) h.remove();
+        w.querySelector('.cb-c').append(a); caixa.append(w);
+      }
+      // a barra que tem notícia ruim abre primeiro: a gaveta
+      CEL.barras(caixa);
+    }
+    // Melhorar: carrossel
+    const car = painel.querySelector('.nm-car');
+    if (car) CEL.liga(car, { i: Math.min(carMel[subMel] || 0, car.querySelectorAll('.car-it').length - 1), muda: k => { carMel[subMel] = k; } });
+    painel.onclick = ev => {
+      if (ev.target.closest('[data-mais]')) {
+        CEL.janela('Mais', `<div class="cel-mais">${[['caderno', 'Caderninho'], ['album', 'Álbum']].map(([id, t]) => { const [st] = statusAba(id); return `<button type="button" data-aba-m="${id}"><span class="nv-i">${svgI(id)}</span><span><b>${t}</b><small>${esc(st)}</small></span></button>`; }).join('')}<button type="button" data-olha="1"><span class="nv-i">${svgI('bairro')}</span><span><b>Olhar a loja</b><small>ver a loja fechada, à noite</small></span></button></div>`,
+          { clique: e2 => { const b = e2.target.closest('[data-aba-m],[data-olha]'); if (!b) return; CEL.fechaJanela(); if (b.dataset.olha) return olhaLoja(); abaNoite = b.dataset.abaM; desenhaNoite(); hud(); } });
+        return;
+      }
+      if (ev.target.closest('.cb-h, .cel-amanha, .cel-contas, .car-nav')) return;   // barras, janelas e setas cuidam de si
+      if (ev.target.closest('[data-sub]')) carMel[ev.target.closest('[data-sub]').dataset.sub] = 0;
+      cliqueNoite(ev);
+    };
+    painel.onkeydown = teclaNoite;
   }
   function olhaLoja() {
     painel.hidden = true; olhando = true;
@@ -4008,7 +4291,17 @@
       ${ensinou.map(x => `<p class="mainha-n"><b>Mainha ensinou:</b> “${esc(x.dito)}” <small>${esc(x.efeito)} Vale para sempre.</small></p>`).join('')}
       <p>Faltaram ${Math.round(S.faltaConta != null ? S.faltaConta : CONTA - S.caixa)} contos para o aluguel. Escolha uma herança para a próxima tentativa:</p>
       <ul class="mel">${opcoes.map(h => `<li><span><b>${h.nome}</b><small>${h.txt}</small></span><button type="button" data-her="${h.id}">Levar</button></li>`).join('')}</ul></div></div>`);
-    painel.onclick = ev => { const b = ev.target.closest('button'); if (b && b.dataset.her) { HER.push(b.dataset.her); painel.onclick = null; telaInicio(); } };
+    const levaHer = id => { HER.push(id); painel.onclick = null; CEL.fechaJanela(); telaInicio(); };
+    painel.onclick = ev => { const b = ev.target.closest('button'); if (b && b.dataset.her) levaHer(b.dataset.her); };
+    if (CEL.on()) {   // celular: o folheto da falência na tela; as heranças abrem numa janela, pelo rodapé
+      const ul = painel.querySelector('ul.mel'), pf = ul && ul.previousElementSibling;
+      const corpoH = (pf ? pf.outerHTML : '') + (ul ? ul.outerHTML : '');
+      if (ul) ul.remove(); if (pf) pf.remove();
+      const pe = el('footer', 'cel-pe'); pe.innerHTML = '<button type="button" class="prim cel-acao" data-escolhe="1">Escolher a herança</button>';
+      painel.querySelector('.cordel').append(pe);
+      const abreH = () => CEL.janela('Escolha uma herança', `<div class="cel-her">${corpoH}</div>`, { clique: e2 => { const b = e2.target.closest('[data-her]'); if (b) levaHer(b.dataset.her); } });
+      painel.onclick = ev => { if (ev.target.closest('[data-escolhe]')) abreH(); };
+    }
   }
   async function desenhaCartao(cv2) {
     try { await Promise.all([document.fonts.load('40px "Alfa Slab One"'), document.fonts.load('700 18px Figtree'), document.fonts.load('400 18px Figtree')]); } catch (e) { /* segue com a fonte que tiver */ }
@@ -4083,10 +4376,19 @@
   let tutEl = null, tutPausa = false;
   function passosTut() {
     const loja = ehBarraca() ? 'a barraca' : 'a bodega';
+    if (CEL.on()) return [   // celular: o que existe na tela de toque; a folha de baixo troca para mostrar cada parte
+      [null, `Bom dia, ${filhoA()}!`, `Primeiro dia ${loja === 'a barraca' ? 'na barraca' : 'na bodega'}. Quer que eu te mostre o básico? É um minutinho, e o relógio fica parado enquanto isso.`],
+      ['#palco', 'Essa é a loja', 'O povo chega pela rua, pega o que quer na prateleira e vai pro caixa. Arraste para mover, gire com dois dedos e faça pinça para o zoom.'],
+      ['#caixa', 'O caixa', 'Com freguês no caixa, a folha de baixo mostra o TOTAL, quanto ele PAGOU e o TROCO. Toque nas moedas e notas até dar o troco e depois em Entregar. Acerte 3 trocos seguidos e o freguês deixa gorjeta.'],
+      ['.base', 'As prateleiras', 'Sem freguês no caixa, a folha mostra as prateleiras. Acabou alguma coisa? Toque no produto e você vai no depósito buscar.'],
+      ['#metas', 'Encomendas do dia', 'Três metas pequenas por dia. Cumpriu, ganha um dinheirinho a mais na gaveta.'],
+      ['#bVelC', 'O relógio', 'O dia vai das 6h às 20h. Toque aqui para acelerar ou pausar. De noite a gente vê como foi o dia e melhora a loja.'],
+      [null, 'Pronto!', `O resto tu aprende vendendo. Qualquer coisa, o tutorial fica no menu ☰. Bom trabalho, ${filhoA()}!`]
+    ];
     return [
       [null, `Bom dia, ${filhoA()}!`, `Primeiro dia ${loja === 'a barraca' ? 'na barraca' : 'na bodega'}. Quer que eu te mostre o básico? É um minutinho, e o relógio fica parado enquanto isso.`],
       ['#palco', 'Essa é a loja', 'O povo chega pela rua, pega o que quer na prateleira e vai pro caixa. Arraste para girar a câmera; a rodinha do mouse dá zoom.'],
-      ['#caixa', 'O caixa', 'Quando alguém chega, o visor mostra o TOTAL e quanto o freguês PAGOU. Clique nas moedas e notas da gaveta até dar o troco, e depois em Entregar.'],
+      ['#caixa', 'O caixa', 'Quando alguém chega, o visor mostra o TOTAL e quanto o freguês PAGOU. Clique nas moedas e notas da gaveta até dar o troco, e depois em Entregar. Acerte 3 trocos seguidos e o freguês deixa gorjeta.'],
       ['#faixa', 'As prateleiras', 'A barrinha mostra quanto tem de cada coisa. Esvaziou? Clique no produto e você vai no depósito buscar. Só não deixe o caixa sozinho muito tempo.'],
       ['#metas', 'Encomendas do dia', 'Três metas pequenas por dia. Cumpriu, ganha um dinheirinho a mais na gaveta.'],
       ['#agora', 'Na dúvida, olhe aqui', 'O selo Agora diz o que é mais importante naquele momento. Uma coisa de cada vez.'],
@@ -4102,7 +4404,9 @@
     tutEl = el('div'); tutEl.id = 'tut'; tutEl.setAttribute('role', 'dialog'); tutEl.setAttribute('aria-label', 'Tutorial'); document.body.append(tutEl);
     let i = 0; const P = passosTut();
     const mostra = () => {
-      const [sel, tit, txt] = P[i], alvo = sel && $(sel), r = alvo && !alvo.hidden && alvo.getBoundingClientRect();
+      const [sel0, tit, txt] = P[i];
+      if (CEL.on() && sel0) { const quer = sel0 === '#caixa' ? 'caixa' : sel0 === '.base' || sel0 === '#metas' ? 'prat' : null; if (quer && celAba !== quer) { celAba = quer; celFolha(); } }
+      const sel = sel0, alvo = sel && $(sel), r = alvo && !alvo.hidden && alvo.getBoundingClientRect();
       const tem = r && r.width > 0;
       const ult = i === P.length - 1, prim = i === 0;
       tutEl.innerHTML = `<div class="tut-luz${tem ? '' : ' sem'}" style="${tem ? `left:${r.left - 8}px;top:${r.top - 8}px;width:${r.width + 16}px;height:${r.height + 16}px` : ''}"></div>
@@ -4118,6 +4422,7 @@
         if (x < m) { x = clamp(r.left + r.width / 2 - cw / 2, m, innerWidth - cw - m); y = r.bottom + m + 8; if (y + ch > innerHeight - m) y = r.top - ch - m - 8; }
         if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.5) { x = r.left + r.width / 2 - cw / 2; y = r.bottom - ch - 24; }
         c.style.left = clamp(x, m, innerWidth - cw - m) + 'px'; c.style.top = clamp(y, m, innerHeight - ch - m) + 'px';
+        if (CEL.on()) { c.style.left = m + 'px'; c.style.top = (r.top + r.height / 2 > innerHeight / 2 ? 52 + 12 : innerHeight - c.offsetHeight - m) + 'px'; }
       }
       tutEl.querySelector('.prim').focus({ preventScroll: true });
     };
@@ -4177,7 +4482,8 @@
     get mo() { return moAtivo ? { id: moAtivo.id, chegou: !!moAtivo.chegou, dec: !!moAtivo.dec } : null; },
     cl() { return clientes; }, get J() { return J; },
     dbg() { return { J: [J.x.toFixed(1), J.y.toFixed(1), J.local, J.dir], at: S.st.atendidos, fila: fila.map(c => [c.x.toFixed(1), c.y.toFixed(1), c.estado]), cl: clientes.map(c => [c.x.toFixed(1), c.y.toFixed(1), c.estado]) }; },
-    get S() { return S; }, get META() { return META; }, get fase() { return fase; }
+    get S() { return S; }, get META() { return META; }, get fase() { return fase; },
+    conta() { if (S) conta(); }, falencia() { if (S) { S.faltaConta = 30; falencia(); } }, eiq(n) { if (S) enquantoIsso({ passo: n || 3, aluguel: 120, semanas: 1 }); }, aba(a, sub) { if (S && fase === 'noite') { abaNoite = a; if (sub) subMel = sub; desenhaNoite(); } }, fiado() { if (S) S.caderno.push({ nome: 'Seu Biu', valor: 12, conf: .5, dias: 2, spec: FIXOS.biu.spec }, { nome: 'Dona Socorro', valor: 7, conf: .8, dias: 1, spec: FIXOS.socorro.spec }); }
   };
   window.VFT = VFT;
   let digitado = '';
