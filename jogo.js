@@ -2417,7 +2417,7 @@
         ${cel ? '' : ck('wasd', OPC.wasd !== false, 'Andar pelo teclado', 'WASD ou setas andam. Espaço varre, F pega e ajuda, R repõe. Volte para trás do balcão para cobrar.')}</section>
       <hr><div class="mj-sair"><button type="button" class="prim" data-m="sair"${jogando ? '' : ' disabled'}>Sair</button>
         ${!cel && jogando && SLOT ? `<button type="button" class="mj-apaga" data-m="apaga">Excluir ${esc(JOG.nome || 'Cris')}</button>` : ''}</div>
-      <small class="mj-n">${fase === 'expediente' ? 'O jogo salva toda manhã e toda noite. Saindo agora, o dia de hoje recomeça do comecinho.' : 'Fica salvo exatamente onde parou.'}</small>`;
+      <small class="mj-n">${fase === 'expediente' ? 'O jogo salva sozinho. Saindo agora, você volta nesta mesma hora do dia.' : 'Fica salvo exatamente onde parou.'}</small>`;
     document.body.append(menuJ); menuJ.querySelector('input').focus();
     menuJ.oninput = ev => { const k = ev.target.dataset.vol; if (!k) return; SOM.volume(k, ev.target.value / 100); menuJ.querySelector(`[data-vv=${k}]`).textContent = ev.target.value + '%'; };
     menuJ.onchange = ev => {
@@ -2437,7 +2437,7 @@
     };
   }
   function sairMenu(semSalvar) {
-    fechaMenuJ(); if (!semSalvar && (fase === 'noite' || fase === 'conta')) salva();
+    fechaMenuJ(); if (!semSalvar && (fase === 'noite' || fase === 'conta')) salva(); else if (!semSalvar && fase === 'expediente') salvaDia();
     clientes.concat(passantes).forEach(limpa); clientes = []; passantes = []; fila = []; fechaCaixa();
     if (S) S.promos = [];
     pausado = false; olhando = false; document.querySelectorAll('.volta-n').forEach(v => v.remove()); painel.hidden = false;
@@ -2482,13 +2482,35 @@
   }
   function grava(t) { try { localStorage.setItem(GAVETAS, JSON.stringify(t)); } catch (e) { /* sem armazenamento: segue sem salvar */ } }
   function salva() { if (!SLOT || !S) return; const t = todas(); t[SLOT] = { v: 7, fase, S, JOG, HER, quando: Date.now() }; grava(t); }
+  // (Gustavo 11/12) grava no meio do expediente: se o navegador cair ou você sair, volta na mesma hora do dia, pausado.
+  // Fica de fora o que está em movimento (fregueses andando, quem está no caixa, o pedido do app tocando, um momento acontecendo).
+  function salvaDia() {
+    if (!SLOT || !S || fase !== 'expediente') return;
+    try { const S2 = JSON.parse(JSON.stringify(S, (k, v) => k === 'ped' ? null : v)); const t = todas(); t[SLOT] = { v: 7, fase: 'expediente', S: S2, JOG, HER, quando: Date.now() }; grava(t); } catch (e) { console.error(e); }
+  }
+  setInterval(() => { if (fase === 'expediente' && !pausado) salvaDia(); }, 10000);
+  addEventListener('pagehide', salvaDia);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) salvaDia(); });
   function apaga(id) { const t = todas(); delete t[id || SLOT]; grava(t); }
   function continua(d, id) {
     SLOT = id; usaNegocio(d.S.negocio || 'bodega');
     S = d.S; if (S.data == null) S.data = (S.dia || 1) - 1; if (!S.ini) S.ini = { mes: new Date().getMonth() }; Object.assign(JOG, d.JOG); HER = d.HER || []; invalidar(); preparaCanvas();
     if (d.fase === 'noite' && S.ontem && S.hist && S.hist.length) { fase = 'noite'; feitoCaderno = {}; avisos = []; abaNoite = 'dia'; bairroSel = null; S.compradas = S.compradas || []; desenhaNoite(); }
+    else if (d.fase === 'expediente' && S.st && S.min != null) voltaDia();
     else { fase = 'preparo'; novoExpediente(); if (S.hoje && S.hoje.carta) desenhaPreparo(); else telaCartas(); }
     hud();
+  }
+  // volta no meio do dia: loja vazia, você atrás do balcão, relógio parado até tocar no ▶
+  function voltaDia() {
+    decidindo = null; document.body.classList.remove('decidindo'); filaRec.length = 0; aberto = null; moAtivo = null; moEntrando = false;
+    compra = Object.fromEntries(ORDEM.map(k => [k, 0]));
+    J.x = L.caixa[0]; J.y = L.caixa[1]; J.dir = L.olhaJ; J.tarefa = null; J.path = null; J.leva = null; J.local = 'caixa'; J.espera = 0;
+    clientes.concat(passantes).forEach(limpa); clientes = []; passantes = []; fila = []; fechaCaixa();
+    if (S.mom) S.mom.forEach(m => { if (m.feito && !m.ok) m.feito = true; });
+    S.ped = null; montaEquipe();
+    fecha(); document.body.classList.remove('sem-hud'); fase = 'expediente'; pausado = true;
+    desenhaEnc(true); desenhaMetas(); desenhaCaixa(); desenhaFaixa(); hud();
+    recado('Mainha', 'Voltamos de onde você parou. Toque em ▶ para seguir.');
   }
   // ===== painéis =====
   const painel = $('#painel');
@@ -2911,7 +2933,7 @@
           <small class="sv-kick">${esc(S2.nomeLoja || (S2.negocio === 'barraca' ? 'Barraca de coco' : 'Bodega'))} · semana ${sem}</small>
           <h3>${esc(d.JOG.nome || 'Cris')}</h3>
           <dl class="sv-num"><div><dt>No caixa</dt><dd><b class="num">${Math.round(S2.caixa)}</b> contos</dd></div><div><dt>Fama</dt><dd><b class="num">${Math.round(S2.fama)}</b></dd></div></dl>
-          <p class="sv-meta" title="${aper} · ${d.fase === 'noite' ? 'parou de noite' : 'parou de manhã'}">${aper} · salvo ${faz(d.quando)}</p>
+          <p class="sv-meta" title="${aper} · ${d.fase === 'noite' ? 'parou de noite' : d.fase === 'expediente' ? `parou às ${hhmm(S2.min)}` : 'parou de manhã'}">${aper} · salvo ${faz(d.quando)}</p>
           <button type="button" class="prim sv-go" data-cont="${id}">Continuar</button>
         </div></article>`;
     };
