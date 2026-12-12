@@ -2402,8 +2402,11 @@
     const sl = (k, v, t, on) => `<label class="vol"><span><b>${t}</b><em class="num" data-vv="${k}">${on ? Math.round(v * 100) + '%' : 'desligada'}</em></span><input type="range" min="0" max="100" step="5" value="${Math.round(v * 100)}" data-vol="${k}"${on ? '' : ' disabled'}></label>`;
     const lojaCel = CEL.on() && S && fase !== 'inicio' ? `<section class="mj-loja"><h5>A loja</h5>${[['Fama', S.fama, '', $('#hFamaT').textContent], ['Capricho', capricho(), 'cap', $('#hCapT').textContent], ['Aperreio', aperreio(), 'ap', $('#hApT').textContent]].map(([t, v, c, txt]) => `<div class="mj-med"><span><b>${t}</b><small>${esc(txt)}</small></span><span class="meter ${c}"><i style="width:${clamp(Math.round(v), 0, 100)}%"></i></span></div>`).join('')}
         ${fase === 'noite' ? '<button type="button" class="bt-sec" data-m="olha">Olhar a loja</button>' : ''}</section>` : '';
+    // celular (Gustavo 11/12): o menu é só configuração; os medidores da loja e o "Excluir" saem daqui (excluir mora na tela de partidas)
+    const cel = CEL.on();
+    const lojaCelF = cel ? (S && fase === 'noite' ? '<section class="mj-loja"><button type="button" class="bt-sec" data-m="olha">Olhar a loja</button></section>' : '') : lojaCel;
     menuJ.innerHTML = `<header class="mj-h"><b class="mj-t">Configurações</b><button type="button" class="ic mini mj-x" data-m="fecha" aria-label="Fechar">✕</button></header>
-      ${lojaCel}<section><h5>Som</h5>${sl('mus', so.vm, 'Música', so.mus)}${sl('sfx', so.vf, 'Efeitos', so.sfx)}
+      ${lojaCelF}<section><h5>Som</h5>${sl('mus', so.vm, 'Música', so.mus)}${sl('sfx', so.vf, 'Efeitos', so.sfx)}
         ${ck('fala', so.fala, 'Murmúrio nas falas', 'O blá-blá-blá baixinho quando alguém fala.')}</section>
       <section><h5>Jogo</h5>${ck('auto', OPC.auto, 'Troco automático', 'A gaveta separa o troco sozinha. Você só clica em Entregar.')}
         ${ck('visor', OPC.visor, 'Visor mostra o troco', 'Mesmo sem consertar a registradora.')}
@@ -2411,9 +2414,9 @@
         ${ck('calmo', OPC.calmo, 'Menos movimento', 'Sem tremida de tela, confete e moedas voando.')}
         ${ck('dicas', OPC.dicas !== false, 'Setas de ajuda', 'As setas amarelas dos três primeiros dias.')}
         ${fase === 'expediente' ? '<button type="button" class="bt-sec mj-tut" data-m="tut">Ver o tutorial de novo</button>' : ''}
-        ${ck('wasd', OPC.wasd !== false, 'Andar pelo teclado', 'WASD ou setas andam. Espaço varre, F pega e ajuda, R repõe. Volte para trás do balcão para cobrar.')}</section>
+        ${cel ? '' : ck('wasd', OPC.wasd !== false, 'Andar pelo teclado', 'WASD ou setas andam. Espaço varre, F pega e ajuda, R repõe. Volte para trás do balcão para cobrar.')}</section>
       <hr><div class="mj-sair"><button type="button" class="prim" data-m="sair"${jogando ? '' : ' disabled'}>Sair</button>
-        ${jogando && SLOT ? `<button type="button" class="mj-apaga" data-m="apaga">Excluir ${esc(JOG.nome || 'Cris')}</button>` : ''}</div>
+        ${!cel && jogando && SLOT ? `<button type="button" class="mj-apaga" data-m="apaga">Excluir ${esc(JOG.nome || 'Cris')}</button>` : ''}</div>
       <small class="mj-n">${fase === 'expediente' ? 'O jogo salva toda manhã e toda noite. Saindo agora, o dia de hoje recomeça do comecinho.' : 'Fica salvo exatamente onde parou.'}</small>`;
     document.body.append(menuJ); menuJ.querySelector('input').focus();
     menuJ.oninput = ev => { const k = ev.target.dataset.vol; if (!k) return; SOM.volume(k, ev.target.value / 100); menuJ.querySelector(`[data-vv=${k}]`).textContent = ev.target.value + '%'; };
@@ -2442,6 +2445,15 @@
   }
   $('#bMenu').onclick = ev => { ev.stopPropagation(); abreMenuJ(); };
   document.documentElement.classList.toggle('calmo', !!OPC.calmo);
+  // (Gustavo 11/12) no navegador do celular, o gesto de voltar não pode tirar ninguém do jogo:
+  // guardamos uma entrada no histórico; voltar consome essa entrada, pausa o dia e o jogo continua onde estava
+  let travaVolta = false;
+  addEventListener('pointerdown', () => { if (S && fase !== 'inicio' && !travaVolta) { travaVolta = true; try { history.pushState({ vf: 1 }, ''); } catch (e) { } } }, true);
+  addEventListener('popstate', () => {
+    if (!travaVolta) return; travaVolta = false;
+    if (fase === 'expediente' && !pausado) { pausado = true; hud(); }
+    if (CEL.on() && fase === 'expediente') celToast('Jogo pausado. Toque em ▶ para seguir');
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden && OPC.pausaAba !== false && fase === 'expediente' && !pausado) { pausado = true; hud(); } });
   document.addEventListener('pointerdown', ev => { if (menuJ && !menuJ.contains(ev.target) && !ev.target.closest('#bMenu')) fechaMenuJ(); });
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && menuJ) fechaMenuJ(); });
@@ -2931,6 +2943,13 @@
       const b = ev.target.closest('button');
       if (!b) { const c = ev.target.closest('.sv[data-sv]'); if (c && !confirmaApagar) { sai(); continua(t[c.dataset.sv], c.dataset.sv); } return; }   // tocar no card já continua
       if (b.dataset.cont) { const d = t[b.dataset.cont]; sai(); continua(d, b.dataset.cont); }
+      else if (b.dataset.quer && CEL.on()) {
+        // celular: confirmação numa janela própria (Gustavo 11/12)
+        const id = b.dataset.quer, nome = esc((t[id].JOG && t[id].JOG.nome) || 'Cris');
+        CEL.janela(`Excluir ${nome}?`, `<p class="cj-txt">A partida de ${nome} some de vez, com a loja e o dinheiro dessa história. Não tem como desfazer.</p>`, { cls: 'cj-apaga',
+          pe: `<button type="button" class="bt-sec" data-nao="1">Cancelar</button><button type="button" class="perigo" data-sim="1">Excluir</button>`,
+          clique: e2 => { if (e2.target.closest('[data-nao]')) CEL.fechaJanela(); else if (e2.target.closest('[data-sim]')) { CEL.fechaJanela(); apaga(id); telaMenu(); } } });
+      }
       else if (b.dataset.quer) { confirmaApagar = b.dataset.quer; telaMenu(); }
       else if (b.dataset.nao) { confirmaApagar = null; telaMenu(); }
       else if (b.dataset.apaga) { apaga(b.dataset.apaga); confirmaApagar = null; telaMenu(); }
@@ -4640,7 +4659,7 @@
     if (decidindo) { t = 'Decidir o pedido de ' + (decidindo.e && decidindo.e.nome ? decidindo.e.nome.split(' ')[0] : 'quem chegou'); tom = 'quente'; }
     else if (caixaDe && J.local === 'caixa') { t = caixaDe.etapa === 'paga' ? 'Dar o troco certo' : 'Atender o caixa'; tom = 'quente'; }
     else if (caixaDe || fila.length && J.local !== 'caixa' && !J.tarefa) { t = 'Voltar ao caixa: tem gente esperando'; tom = 'quente'; }
-    else if (J.tarefa) t = 'Repondo ' + PROD[J.tarefa.id].nome.toLowerCase() + '...';
+    else if (J.tarefa) t = J.tarefa.suj ? 'Varrendo o chão...' : J.tarefa.id && PROD[J.tarefa.id] ? 'Repondo ' + PROD[J.tarefa.id].nome.toLowerCase() + '...' : 'Cuidando da loja...';
     else if (vazia) t = 'Repor ' + PROD[vazia].nome.toLowerCase() + ' na prateleira';
     else if (acabou) t = 'Acabou ' + PROD[acabou].nome.toLowerCase() + ': amanhã compre no atacado';
     else t = 'Tudo em ordem. Fique de olho na rua';
@@ -4650,11 +4669,12 @@
   // ===== laço =====
   let antes = performance.now(), relogio = 0;
   function laco(t) {
+    requestAnimationFrame(laco);   // agenda primeiro: se algo falhar no meio, o próximo quadro ainda vem
     const dt = Math.min(0.1, (t - antes) / 1000); antes = t;
     tick(dt); if (!atualizaMapa()) desenha(); posiciona(); SOM.fase(fase);
     relogio += dt;
-    if (relogio > 0.3) { relogio = 0; desenhaFaixa(); if (fase === 'expediente') { hud(); confereMetas(false); } agora(); }
-    requestAnimationFrame(laco);
+    // um erro numa peça da interface nunca pode parar o desenho da cena (Gustavo 11/12: varrer no celular congelava a tela)
+    if (relogio > 0.3) { relogio = 0; try { desenhaFaixa(); if (fase === 'expediente') { hud(); confereMetas(false); } agora(); } catch (e) { console.error(e); } }
   }
   // ===== modo teste: digite "teste" no teclado (ou use window.VFT no console) =====
   const VFT = {

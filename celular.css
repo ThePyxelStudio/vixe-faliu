@@ -868,3 +868,12 @@ html.cel-pop .cel-abas{display:none}
 .cel-toast b{flex:none;padding:4px 12px;border-radius:999px;background:#e86a92;color:#fff;font-size:13px}
 html.cel-exp #recado span{font-size:15px;line-height:1.3}
 html:not(.cel-exp) .cel-toast{display:none}
+/* v85 (Gustavo 11/12): rolar não é o ideal, mas nunca pode ser bloqueado. Card mais alto que a tela rola por dentro */
+.car-trilho{touch-action:pan-x pan-y}
+.car-it{overflow-y:auto}
+/* folheto: a arte encolhe para o card caber; se nem assim couber, o card rola */
+.cel-fol .fo-arte{flex:1 1 0!important;min-height:70px!important;position:relative}
+.cel-fol .fo-arte img{position:absolute;inset:0;width:100%;height:100%!important;object-fit:contain}
+.cel-fol .folheto{overflow-y:auto!important}
+/* puxar a tela para baixo não recarrega o jogo */
+html,body{overscroll-behavior-y:none}
