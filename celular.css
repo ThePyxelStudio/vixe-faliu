@@ -902,3 +902,96 @@ html.cel-alta .base{max-height:calc(100dvh - var(--c-hud) - 8px)}
 /* v87: em todo carrossel do celular a página cresce com o conteúdo e a vaga rola */
 .cel-car .car-it{overflow-y:auto!important;-webkit-overflow-scrolling:touch}
 .cel-car .car-it>*{height:auto!important;max-height:none!important;min-height:100%;flex:none!important}
+/* ===== v88 ===== */
+/* barra da noite: botão central destacado para ir ao próximo dia (sai o Dormir das telas) */
+.nt-barra{overflow:visible;position:relative}
+.nt-barra .nv-prox{position:relative;align-content:end;padding-bottom:7px;color:#fffaf0}
+.nt-barra .nv-prox .nv-bola{position:absolute;left:50%;top:-22px;transform:translateX(-50%);width:62px;height:62px;border-radius:50%;display:grid;place-items:center;background:#1e7a4a;color:#fffaf0;box-shadow:0 0 0 4px #173a35,0 4px 0 4px #10302b;transition:transform .12s}
+.nt-barra .nv-prox .nv-bola svg{width:28px;height:28px;margin-left:3px}
+.nt-barra .nv-prox:active .nv-bola{transform:translateX(-50%) translateY(2px)}
+.nt-barra .nv-prox .nv-pt{font:800 12px/1.1 Figtree,sans-serif;color:var(--am);white-space:nowrap;margin-top:40px}
+.nt-pe{display:none!important}
+.nt-equipe .cel-chips{margin:0 0 6px!important}
+/* carrosséis da noite (Equipe, Álbum, Caderninho): setas nas laterais do card, sem "1 de N", respiro entre cards */
+.cel-car .car{position:relative}
+.cel-car .car-it{padding:2px 28px 8px!important;box-sizing:border-box}
+.cel-car .car-nav{position:absolute;inset:0;pointer-events:none;display:block}
+.cel-car .car-n{display:none}
+.cel-car .car-s{position:absolute;top:40%;transform:translateY(-50%);pointer-events:auto;z-index:3;width:40px;height:40px;border-radius:999px!important;box-shadow:0 2px 0 #0003!important;font-size:24px}
+.cel-car .car-s[data-cs="-1"]{left:-10px}
+.cel-car .car-s[data-cs="1"]{right:-10px}
+.cel-car .car-s:disabled{opacity:0;pointer-events:none}
+.nt-cel .nt-corpo{padding-bottom:26px!important}
+/* álbum: cabeçalho centrado, seletor de páginas, figurinhas em 2 colunas */
+.alb-chips{justify-content:flex-start;margin:0 0 8px!important;-webkit-mask:none!important;mask:none!important}
+.alb-chips button[aria-selected=true]{background:var(--am)!important}
+#painel.nt .nt-album .alb-top{text-align:center!important;display:grid!important;justify-items:center;gap:4px}
+#painel.nt .cel-car-album .alb-pg>header{justify-content:center!important;gap:10px;text-align:center}
+#painel.nt .cel-car-album .alb-figs,#painel.nt .cel-car-album .fl-pg .alb-figs{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+.cel-car-album .alb-pg,.cel-car-album .sab{background:none!important;box-shadow:none!important;padding:4px 0 8px!important;text-align:center}
+.cel-car-album .fig figcaption b{overflow-wrap:anywhere;hyphens:auto}
+.cel-car-album .fig figcaption{text-align:center}
+.cel-car-album h5{text-align:center}
+/* caderninho no celular: sem container, total em destaque, regra curta */
+.nt-caderno .cad3.cad-cel{background:none!important;box-shadow:none!important;border:0!important;padding:0!important;gap:8px;text-align:center}
+.cad-resumo{display:grid;justify-items:center;gap:0}
+.cad-resumo b{font:800 44px/1 Figtree,sans-serif;color:#10302b}
+.cad-resumo small{font:600 14px Figtree,sans-serif;color:#4d5a5d}
+.cad-regra{display:flex;justify-content:center;gap:8px;margin:0!important;flex-wrap:wrap}
+.cad-regra span{font:600 13px Figtree,sans-serif;padding:5px 10px;border-radius:999px;background:#10302b0d;color:#2d3b3e}
+.cad-regra b{color:#10302b}
+.cad-nota{margin:2px 0 0!important;font:500 12.5px/1.35 Figtree,sans-serif;color:#6a6458;text-align:center}
+.cad-cel .vazio{list-style:none;padding:28px 0;color:#4d5a5d;text-align:center}
+.cad-cel ul{margin:0;padding:0}
+.cel-car-caderno .cd3{min-height:0!important;padding:18px 14px!important}
+.alb-chips{overflow-x:auto!important;flex-wrap:nowrap!important}
+.alb-chips button{white-space:nowrap!important;flex:none!important}
+.cel-car-album .sab{background:#10302b!important;color:#fffaf0;padding:14px 12px!important;border-radius:14px}
+.cad-resumo b{font-size:34px}
+.cel-car-caderno .cd3{gap:6px!important;padding:12px!important}
+.cel-car-caderno .cd3-rosto{width:72px!important;height:72px!important}
+.cel-car-caderno .cd3-v{font-size:32px!important}
+/* A semana (janela): alta, porquinho grande no centro, número e barra maiores, barra verde quando o aluguel está garantido, gráfico da semana largo */
+.cj-b-sem .nd2-sem{display:flex!important;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:0!important;background:none!important;box-shadow:none!important}
+.cj-b-sem .cofre{display:flex!important;flex-direction:column;align-items:center;gap:6px;width:100%}
+.cj-b-sem .cofre-pq{width:190px!important;height:170px!important}
+.cj-b-sem .cofre-vit{inset:-14px -20px 0!important;width:230px!important;height:190px!important}
+.cj-b-sem .cofre>div{width:100%;display:grid;justify-items:center;gap:4px}
+.cj-b-sem .cofre b{font:900 48px/1 Figtree,sans-serif!important;color:#10302b}
+.cj-b-sem .cofre span:not(.cofre-bar){font:600 14px Figtree,sans-serif!important}
+.cj-b-sem .cofre-bar{width:100%!important;height:16px!important;margin:8px 0 4px!important}
+.cj-b-sem .cofre.ok .cofre-bar i{background:#2f8a46!important;box-shadow:inset 0 -3px 0 #1e6a33!important}
+.cj-b-sem .cofre small{font:800 15px Figtree,sans-serif!important}
+.cj-b-sem .nd-dias{width:100%;height:130px!important;justify-content:space-between;gap:6px;margin-top:14px!important}
+.cj-b-sem .nd-dias span{flex:1;width:auto!important}
+.cj-b-sem .nd-dias small{font-size:12.5px}
+.cj-b-sem .nd2-semt{font:700 15px Figtree,sans-serif!important;margin-top:4px!important}
+/* iVexadin: estrela e nota na mesma linha */
+.cel .cel-nota{white-space:nowrap!important;display:inline-flex!important;align-items:center;gap:3px;font-size:13px!important;padding:4px 8px!important;flex:none}
+.cel .cel-logo{min-width:0;font-size:clamp(16px,5vw,22px)!important}
+/* caixa: sem a gaveta marrom em volta das moedas; pechincha e fiado escondem as moedas (são só duas escolhas) */
+#caixa .gaveta{background:none!important;box-shadow:none!important;padding:4px 0 6px!important;margin-top:0!important;border-radius:0!important}
+#caixa .bandeja{border-radius:12px!important}
+#caixa .slot .qt{color:#10302b!important;background:#fffaf0;border-radius:999px;padding:0 4px;box-shadow:0 0 0 1.5px #10302b}
+#caixa .maq:has(.teclas [data-cx^="desc-"]) .gaveta,#caixa .maq:has(.teclas [data-cx^="fiado-"]) .gaveta,
+#caixa .maq:has(.teclas [data-cx^="desc-"]) .bandeja,#caixa .maq:has(.teclas [data-cx^="fiado-"]) .bandeja{display:none!important}
+/* segundo ponto (Barraca na orla) no celular: uma coluna só, em qualquer lugar (Melhorar, bairro) */
+.hero-ponto{display:flex!important;flex-direction:column;align-items:stretch;gap:10px!important;padding:12px!important;margin:0!important;height:auto!important;border-width:2px!important;border-radius:14px!important;box-shadow:3px 4px 0 #1d1a17!important;text-align:center}
+.hero-ponto .hp-palco{height:150px!important;flex:none}
+.hero-ponto .hp-vit{height:190px!important;top:-34px!important}
+.hero-ponto .hp-t{display:grid;justify-items:center;gap:4px}
+#painel .hero-ponto .hp-t h3{font-size:20px!important;margin:6px 0 2px!important}
+#painel .hero-ponto .hp-t p{font-size:14px!important}
+.hero-ponto .hp-num{justify-content:center}
+.hero-ponto .hp-p{justify-items:center}
+.hero-ponto .hp-p .bt-g,.hero-ponto .hp-compra{width:100%;min-height:var(--c-acao);border-radius:12px!important}
+.nm-car .car-it>.hero-ponto{min-height:0!important}
+/* mapa do bairro: girar e reenquadrar (o do meio volta ao enquadramento inicial) */
+.bairro-cel .m3-bts{position:absolute;right:var(--c-m);left:auto;top:50%;transform:translateY(-50%);bottom:auto;display:flex;flex-direction:column;gap:10px;z-index:7}
+.bairro-cel .m3-bts .cam-bt{width:var(--c-toque);height:var(--c-toque)}
+.bairro-cel .m3-bts .cam-bt svg{width:22px;height:22px}
+.dp-modal.fixo,.dp-modal.fixo .dp-mcx{animation:none!important}
+.dp-modal button[data-c],.dp-modal button[data-p]{touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#caixa .vls{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);justify-items:center;text-align:center}
+.cj-amanha .amb-corpo>*{text-align:center;justify-items:center;align-items:center}
+.cj-amanha .amb-corpo>* *{text-align:center}

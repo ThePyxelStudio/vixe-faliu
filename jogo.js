@@ -2377,8 +2377,9 @@
     const cls = { Fama: '', Capricho: 'cap', Aperreio: 'ap' }[k];
     hudMed.innerHTML = `<span>${k}</span><span class="meter ${cls}"><i style="width:${clamp(v, 0, 100)}%"></i></span><b>${Math.round(clamp(v, 0, 100))}</b>`;
     if (CEL.on()) {   // celular: logo abaixo do recado (ou do HUD), nunca por cima
+      // v88: o recado mora embaixo (perto da gaveta); o medidor fica sempre logo abaixo do HUD, longe do troco
       const r = $('#recado'), rv = r && recAtivo && getComputedStyle(r).display !== 'none' ? r.getBoundingClientRect() : null;
-      hudMed.style.top = ((rv && rv.height ? rv.bottom : 52) + 10) + 'px';
+      hudMed.style.top = ((rv && rv.height && rv.top < innerHeight / 2 ? rv.bottom : 52) + 10) + 'px';
     }
     hudMed.classList.add('on'); clearTimeout(medT); medT = setTimeout(() => hudMed.classList.remove('on'), 3000);
   }
@@ -3209,7 +3210,7 @@
         <p class="dp-resumo">${q ? `Custa <b class="num">${q * custo(id)}</b> hoje · se vender tudo, lucra <b class="num ${luc > 0 ? 'pos' : 'neg'}">${luc > 0 ? '+' : ''}${q * luc}</b>` : 'Quantos você leva?'}</p></div>`; }
       if (CEL.on()) {
         const q = compra[id];
-        const acaoC = !lib || !na ? acao : `<span class="dp-rot">Levar</span><div class="dp-qtd"><button type="button" class="dp-bt" data-c="${id}" data-d="-1" aria-label="menos">−</button><span class="dp-qn"><b class="num">${q}</b><small>${q === 1 ? 'unidade' : 'unidades'}</small></span><button type="button" class="dp-bt mais" data-c="${id}" data-d="1" aria-label="mais">+</button></div>${q ? `<p class="dp-resumo">Custa <b class="num">${q * custo(id)}</b> · se vender tudo, lucra <b class="num ${luc > 0 ? 'pos' : 'neg'}">${luc > 0 ? '+' : ''}${q * luc}</b></p>` : ''}`;
+        const acaoC = !lib || !na ? acao : `<span class="dp-rot">Levar</span><div class="dp-qtd"><button type="button" class="dp-bt" data-c="${id}" data-d="-1" aria-label="menos">−</button><span class="dp-qn"><b class="num">${q}</b><small>${q === 1 ? 'unidade' : 'unidades'}</small></span><button type="button" class="dp-bt mais" data-c="${id}" data-d="1" aria-label="mais">+</button></div>${q ? `<p class="dp-resumo">Custa <b class="num">${q * custo(id)}</b> · se vender tudo, lucra <b class="num ${luc > 0 ? 'pos' : 'neg'}">${luc > 0 ? '+' : ''}${q * luc}</b></p>` : `<p class="dp-resumo">Toque no + ou segure para levar vários.</p>`}`;
         foco = `<section class="dp-foco dp-foco-cel" style="--c:${p.cor[0]}"><h3>${esc(p.nome)}</h3>
           ${lib ? `<p class="dp-meta"><b>${tem}</b> de ${dep()} na loja e no depósito${p.perece ? ' · <span class="per">estraga de noite</span>' : ''}</p>` : ''}
           <div class="dp-conta"><div><b class="num">${custo(id)}</b><small>compra</small></div><i aria-hidden="true">→</i><div><b class="num">${pr}</b><small>venda</small></div><i aria-hidden="true">=</i><div class="${luc > 0 ? 'pos' : 'neg'}"><b class="num">${luc > 0 ? '+' : ''}${luc}</b><small>lucro</small></div></div>
@@ -3318,10 +3319,23 @@
         setTimeout(vai, fim + 1100); return;
       } else return;
       const sel = b.dataset.sel ? `[data-sel="${b.dataset.sel}"]` : b.dataset.c ? `[data-c="${b.dataset.c}"][data-d="${b.dataset.d}"]` : b.dataset.cor ? `[data-cor="${b.dataset.cor}"]` : '';
-      desenhaPreparo(); const f = sel && painel.querySelector('button' + sel); if (f) f.focus({ preventScroll: true });
+      // v88: mexer na quantidade/preço com a janela aberta não pode dar pulo: guarda as rolagens e não repete a entrada da janela
+      const fica = !!(selP && b.closest('.dp-modal')), rol = fica ? guardaRol() : null;
+      desenhaPreparo(); if (fica) { painel.querySelector('.dp-modal')?.classList.add('fixo'); voltaRol(rol); }
+      const f = sel && painel.querySelector('button' + sel); if (f) f.focus({ preventScroll: true });
+    };
+    // segurar o + (ou o −) repete devagar e vai acelerando
+    painel.onpointerdown = ev => {
+      const b = ev.target.closest('.dp-modal button[data-c], .dp-modal button[data-p]'); if (!b) return;
+      const sel = b.dataset.c ? `[data-c="${b.dataset.c}"][data-d="${b.dataset.d}"]` : `[data-p="${b.dataset.p}"][data-d="${b.dataset.d}"]`;
+      let n = 0, t = setTimeout(function vai() { const nb = painel.querySelector('.dp-modal button' + sel); if (!nb || nb.disabled) return para(); nb.click(); n++; t = setTimeout(vai, Math.max(70, 220 - n * 18)); }, 420);
+      const para = () => { clearTimeout(t); removeEventListener('pointerup', para); removeEventListener('pointercancel', para); };
+      addEventListener('pointerup', para); addEventListener('pointercancel', para);
     };
     hud();
   }
+  const guardaRol = () => [painel, ...painel.querySelectorAll('*')].filter(e => e.scrollTop || e.scrollLeft).map(e => [e === painel ? null : e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : null, e.scrollTop, e.scrollLeft, e === painel]);
+  const voltaRol = l => { for (const [sel, t, lf, raiz] of l) { const e = raiz ? painel : sel && painel.querySelector(sel); if (e) { e.scrollTop = t; e.scrollLeft = lf; } } };
   let ultFx = null;
   function efeitoFoco() {
     const f = ultFx; ultFx = null; if (!f || reduz || OPC.calmo) return;
@@ -3582,7 +3596,7 @@
     }, 60);
     const semanaH = proxPasso().passo > 1 ? calendarioH() : `<article class="nd2-b nd2-sem" style="--d:4" data-resumo="${Math.round(S.caixa)} de ${CONTA}" data-big="${falta ? Math.round(falta) : '✓'}" data-sub="${falta ? 'faltam pro aluguel' : 'aluguel garantido'}">
         <h3>A semana</h3>
-        <div class="cofre"><span class="cofre-pq"><canvas class="cofre-vit" data-vit="porquinho" aria-hidden="true"></canvas></span>
+        <div class="cofre${falta ? '' : ' ok'}"><span class="cofre-pq"><canvas class="cofre-vit" data-vit="porquinho" aria-hidden="true"></canvas></span>
           <div><b class="num">${Math.round(S.caixa)}</b><span>de ${CONTA} pro aluguel de domingo</span><span class="cofre-bar" aria-hidden="true"><i style="width:${Math.round(cofre * 100)}%"></i></span><small class="${falta ? '' : 'ok'}">${falta ? `faltam ${Math.round(falta)} · ${dl ? `${dl} ${dl === 1 ? 'dia' : 'dias'} até domingo` : 'vence amanhã!'}` : 'aluguel garantido ✓'}</small></div></div>
         <div class="nd-dias" aria-label="Lucro de cada dia da semana">${dias}</div>
         <p class="nd2-semt">Semana: <b class="num ${lucroSem < 0 ? 'neg' : 'pos'}">${sinal(lucroSem)}</b> contos</p>
@@ -3756,7 +3770,8 @@
       if (subMel === 'reforma') cards.push(cardNome());
       if (subMel !== 'crescer') { const hp = heroPonto(); if (heroAcima) cards.unshift(hp); else cards.push(hp); }
       const CURTO = { equip: 'Equip.' };
-      return `<div class="nm-seg cel-chips" role="tablist">${segs.map(([k, t0]) => { const t = CURTO[k] || t0; const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}">${t}${n ? `<i class="num">${n}</i>` : ''}</button>`; }).join('')}</div>
+      const eqOn = abaNoite === 'equipe';
+      return `<div class="nm-seg cel-chips" role="tablist">${segs.map(([k, t0]) => { const t = CURTO[k] || t0; const n = conta(k); return `<button type="button" role="tab" data-sub="${k}"${eqOn ? ' data-aba="melhorar"' : ''} aria-selected="${!eqOn && subMel === k}">${t}${n ? `<i class="num">${n}</i>` : ''}</button>`; }).join('')}<button type="button" role="tab" data-aba="equipe" aria-selected="${eqOn}">Equipe</button></div>
         <div class="nm-car">${CEL.html(cards, 'Melhorias')}</div>`;
     }
     return `${heroAcima ? heroPonto() : ''}<div class="nm-seg" role="tablist">${segs.map(([k, t, d]) => { const n = conta(k); return `<button type="button" role="tab" data-sub="${k}" aria-selected="${subMel === k}"><img class="nm-seg-i" src="${k === 'crescer' ? icoM(ehBarraca() ? 'guardasol' : 'casa') : k === 'maq' ? icoM(ehBarraca() ? 'tapioqueira' : 'freezer') : icoE(k === 'equip' ? 'radio' : 'pintura')}" alt=""><b>${t}${n ? `<i class="num">${n}</i>` : ''}</b><small>${d}</small></button>`; }).join('')}</div>
@@ -3973,7 +3988,7 @@
     const bt = (k, rot, svg) => `<button type="button" class="cam-bt" data-m3="${k}" aria-label="${rot}" title="${rot}"><svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg></button>`;
     return `<div class="mapa-v m3d"><canvas class="m3" aria-label="O bairro em 3D, de Tambaú ao Cabo Branco, com a orla, coqueiros, o Busto de Tamandaré e o farol. Arraste para girar."></canvas>
       ${marco}<span class="casa-v" data-p="${P3(lugar('casa'))}">Sua ${nomeNeg()}</span>${pinos}
-      ${CEL.on() ? '' : `<div class="m3-bts">${bt('e', 'Girar o mapa', '<path d="M4 12a8 8 0 1 0 3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}${bt('n', 'Mapa na posição normal', '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}${bt('d', 'Girar o mapa', '<path d="M20 12a8 8 0 1 1-3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}</div>`}</div>`;
+      ${`<div class="m3-bts">${bt('e', 'Girar o mapa', '<path d="M4 12a8 8 0 1 0 3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}${bt('n', 'Mapa na posição normal', '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>')}${bt('d', 'Girar o mapa', '<path d="M20 12a8 8 0 1 1-3-6.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>')}</div>`}</div>`;
   }
   let antesM = performance.now();
   function atualizaMapa() {
@@ -3987,12 +4002,31 @@
       const [x, y, z] = el.dataset.p.split(',').map(Number), [sx, sy] = MAPA3.tela(x, y, z, w, h);
       el.style.left = sx / w * 100 + '%'; el.style.top = sy / h * 100 + '%';
     }
-    if (CEL.on() && box._wh !== w + 'x' + h) {   // celular: o mapa não se mexe; os pontos enchem a tela
-      box._ev = true; box._wh = w + 'x' + h;
-      MAPA3.enquadra([lugar('casa'), ...bairro().map(b => lugar(b.id)), ...Object.values(MAPA.MARCO)], w, h, 0.22, 0.12);
-    }
+    // celular: começa enquadrado nos pontos; o botão do meio reenquadra (v88: gira e dá zoom como na loja)
+    const enq = () => MAPA3.enquadra([lugar('casa'), ...bairro().map(b => lugar(b.id)), ...Object.values(MAPA.MARCO)], cvm.width, cvm.height, 0.22, 0.12);
+    if (CEL.on() && box._wh !== w + 'x' + h) { box._wh = w + 'x' + h; enq(); }
     if (!box._ev) {
       box._ev = true;
+      if (CEL.on()) {
+        // dedos: um gira, dois dão zoom (pinça) e arrastam o mapa
+        const dedos = new Map(); let g = null;
+        const meio = () => { const v = [...dedos.values()]; return v.length < 2 ? v[0] : { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2, d: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) }; };
+        cvm.style.touchAction = 'none';
+        cvm.addEventListener('pointerdown', ev => { dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); try { cvm.setPointerCapture(ev.pointerId); } catch (e) { } g = meio(); });
+        cvm.addEventListener('pointermove', ev => {
+          if (!dedos.has(ev.pointerId)) return; dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+          const m = meio(), q = cvm.getBoundingClientRect(), k = cvm.width / q.width; if (!g || !m) return;
+          if (dedos.size >= 2 && g.d) {
+            if (m.d > 0) MAPA3.zoomEm(m.d / g.d, (m.x - q.left) / q.width, (m.y - q.top) / q.height, cvm.width, cvm.height);
+            MAPA3.arrasta((m.x - g.x) * k, (m.y - g.y) * k, cvm.width);
+          } else if (dedos.size === 1) MAPA3.giraLivre((m.x - g.x) * 0.008);
+          g = m;
+        });
+        const solta = ev => { dedos.delete(ev.pointerId); g = meio(); };
+        cvm.addEventListener('pointerup', solta); cvm.addEventListener('pointercancel', solta);
+        box.querySelector('.m3-bts').addEventListener('click', ev => { const b = ev.target.closest('[data-m3]'); if (!b) return; ev.stopPropagation(); const k = b.dataset.m3; if (k === 'n') { MAPA3.normal(); MAPA3.st.az = MAPA3.st.azAlvo; enq(); } else MAPA3.gira((k === 'e' ? 1 : -1) * Math.PI / 2); });
+        return true;
+      }
       const ar = { on: false, x: 0, y: 0, moveu: false, pan: false };
       cvm.addEventListener('pointerdown', ev => { ar.on = true; ar.x = ev.clientX; ar.y = ev.clientY; ar.moveu = false; ar.pan = ev.button === 2 || ev.shiftKey; try { cvm.setPointerCapture(ev.pointerId); } catch (e) { } });
       cvm.addEventListener('pointermove', ev => {
@@ -4104,7 +4138,7 @@
       const k = a.classList.contains('nd2-gav') ? 'gav' : a.classList.contains('nd2-fre') ? 'fre' : a.classList.contains('nd2-sem') ? 'sem' : a.classList.contains('nd2-pra') ? 'pra' : 'time';
       const h3 = a.querySelector('h3'), tit = a.dataset.tit || (h3 ? h3.textContent : '');
       const html = a.outerHTML; a.remove();
-      grade.append(tile(k, tit, a.dataset.big || a.dataset.resumo || '', a.dataset.sub || '', () => { const j = CEL.janela(tit, `<div class="nd2 nd3-j">${html}</div>`, { cls: 'cj-bloco' }); const hh = j.querySelector('.nd2-b > h3'); if (hh && !a.dataset.tit) hh.remove(); if (window.VIT) VIT.liga(j, ehBarraca() ? 'barraca' : 'bodega'); }));
+      grade.append(tile(k, tit, a.dataset.big || a.dataset.resumo || '', a.dataset.sub || '', () => { const j = CEL.janela(tit, `<div class="nd2 nd3-j">${html}</div>`, { cls: 'cj-bloco cj-b-' + k }); if (k === 'sem') j.closest('.cj') && j.closest('.cj').classList.add('alta'); const hh = j.querySelector('.nd2-b > h3'); if (hh && !a.dataset.tit) hh.remove(); if (window.VIT) VIT.liga(j, ehBarraca() ? 'barraca' : 'bodega'); }));
     }
     if (ct) { const corpoC = [...ct.children].filter(x => x.tagName !== 'SUMMARY').map(x => x.outerHTML).join(''); ct.remove();
       grade.append(tile('contas', 'As contas', 'Ver', 'tudo que entrou e saiu', () => CEL.janela('As contas de hoje', `<div class="nd2-contas">${corpoC}</div>`, { cls: 'cj-contas' }))); }
@@ -4153,6 +4187,14 @@
           : `<span class="ops"><button type="button" class="cd3-cob" data-cob="${i}">Cobrar</button><button type="button" data-per="${i}" class="nao">Perdoar</button></span>`}
       </li>`;
     };
+    if (CEL.on()) {
+      // v88 celular: menos texto, sem caixa em volta; o total na rua em destaque e a regra em duas etiquetas
+      const n = S.caderno.filter(d => !d.pago).length;
+      return `<div class="cad3 cad-cel"><div class="cad-resumo"><b class="num">${tot}</b><small>contos na rua · ${n} ${n === 1 ? 'pessoa' : 'pessoas'}</small></div>
+        <p class="cad-regra"><span><b>Cobrar</b> dinheiro, −fama</span><span><b>Perdoar</b> +fama</span></p>
+        <ul>${S.caderno.length ? S.caderno.map(linha).join('') : '<li class="vazio">Ninguém pendurado. Por enquanto.</li>'}</ul>
+        <p class="cad-nota">Quem não é cobrado às vezes paga sozinho. Fiado novo só amanhã.</p></div>`;
+    }
     return `<p class="nt-mae">Cobrar traz o dinheiro, mas a rua não gosta (−fama). Perdoar dá fama. Quem não é cobrado às vezes paga sozinho de noite.</p>
       <div class="cad3"><p class="cad3-cab"><span>Fiado só amanhã</span><span>${S.caderno.filter(d => !d.pago).length} na lista</span></p>
       <ul>${S.caderno.length ? S.caderno.map(linha).join('') : '<li class="vazio">Ninguém pendurado. Por enquanto.</li>'}</ul>
@@ -4264,7 +4306,7 @@
       if (g) { bairroSel = g.dataset.bai === 'loja' ? null : g.dataset.bai; if (g.dataset.bai === 'loja') { abaNoite = 'melhorar'; subMel = 'crescer'; } return desenhaNoite(); }
       const b = ev.target.closest('button'); if (!b) return;
       const h = S.hist[S.hist.length - 1];
-      if (b.dataset.aba) { abaNoite = b.dataset.aba; desenhaNoite.rol = 0; for (const k in PAG) if (k.startsWith(abaNoite)) PAG[k] = 0; }
+      if (b.dataset.aba) { abaNoite = b.dataset.aba; if (b.dataset.sub) subMel = b.dataset.sub; desenhaNoite.rol = 0; for (const k in PAG) if (k.startsWith(abaNoite)) PAG[k] = 0; }
       else if (b.dataset.sub) { subMel = b.dataset.sub; }
       else if (b.dataset.nl) { if (b.dataset.nl === 'dado') S.nomeLoja = sorteiaNome(); else { const v = $('#nlIn').value.trim().replace(/\s+/g, ' '); if (v) { S.nomeLoja = v.slice(0, 28); SOM.fx('compra'); } } }
       else if (b.dataset.cob != null) {
@@ -4327,16 +4369,20 @@
   }
   // ===== a noite no celular: tela cheia, barras que abrem uma por vez, janelas para Amanhã e Ver as contas,
   // barra do banco com Dormir e, embaixo, a navegação de 5 (Dia, Melhorar, Equipe, Bairro, Mais)
-  const NAV_CEL = [['dia', 'Dia'], ['melhorar', 'Melhorar'], ['equipe', 'Equipe'], ['bairro', 'Bairro'], ['mais', 'Mais']];
+  // v88: Equipe entra como chip dentro de Melhorar; o centro da barra é o botão de ir para o próximo dia
+  const NAV_CEL = [['dia', 'Dia'], ['melhorar', 'Melhorar'], ['prox', ''], ['bairro', 'Bairro'], ['mais', 'Mais']];
+  const SVG_PROX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5v15l11-7.5z" fill="currentColor"/><rect x="18" y="4.5" width="2.6" height="15" rx="1" fill="currentColor"/></svg>';
   let carMel = {};
   function noiteCel(corpo, fimSemana, pula, PR) {
     const maisOn = abaNoite === 'caderno' || abaNoite === 'album';
-    const nav = NAV_CEL.map(([id, t]) => `<button type="button" role="tab" ${id === 'mais' ? 'data-mais="1"' : `data-aba="${id}"`} aria-selected="${id === abaNoite || (id === 'mais' && maisOn)}"><span class="nv-i">${svgI(id === 'mais' ? 'caderno' : id)}</span><span>${id === 'mais' && maisOn ? TIT_N[abaNoite][0].split(' ')[0] : t}</span></button>`).join('');
-    const dorme = fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo, true)}` : 'Dormir';
+    const dorme = fimSemana ? 'Fechar semana' : pula ? `Pular p/ ${fmtData(S.data + PR.passo, true)}` : 'Próximo dia';
+    const nav = NAV_CEL.map(([id, t]) => id === 'prox'
+      ? `<button type="button" class="nv-prox" id="bDorme" aria-label="${esc(dorme)}"><span class="nv-bola">${SVG_PROX}</span><span class="nv-pt">${esc(dorme)}</span></button>`
+      : `<button type="button" role="tab" ${id === 'mais' ? 'data-mais="1"' : `data-aba="${id}"`} aria-selected="${id === abaNoite || (id === 'mais' && maisOn) || (id === 'melhorar' && abaNoite === 'equipe')}"><span class="nv-i">${svgI(id === 'mais' ? 'caderno' : id)}</span><span>${id === 'mais' && maisOn ? TIT_N[abaNoite][0].split(' ')[0] : t}</span></button>`).join('');
+    const chipsEq = abaNoite === 'equipe' ? ((abaMelhorar().match(/<div class="nm-seg cel-chips"[\s\S]*?<\/div>/) || [''])[0]) : '';
     abre(`<div class="nt-cel nt-${abaNoite}">
-        ${abaNoite === 'bairro' || abaNoite === 'melhorar' ? '' : `<header class="nt-h"><h2>${abaNoite === 'dia' ? 'Como foi o dia' : TIT_N[abaNoite][0]}</h2></header>`}
+        ${abaNoite === 'bairro' || abaNoite === 'melhorar' || abaNoite === 'equipe' ? chipsEq : `<header class="nt-h"><h2>${abaNoite === 'dia' ? 'Como foi o dia' : TIT_N[abaNoite][0]}</h2></header>`}
         <div class="nt-corpo">${corpo}</div>
-        <div class="nt-pe"><button type="button" class="prim" id="bDorme">${dorme}</button></div>
         <nav class="nt-barra" role="tablist" aria-label="Noite">${nav}</nav></div>`, '#nada');
     painel.classList.add('nt', 'nt-celp');
     document.body.classList.toggle('cel-mapa-cheio', abaNoite === 'bairro');
@@ -4354,17 +4400,31 @@
       const its = [];
       gs.forEach((g, gi) => { const tit = g.previousElementSibling && g.previousElementSibling.matches('.cr-tit') ? g.previousElementSibling : null;
         const nome = tit ? (tit.firstChild && tit.firstChild.nodeType === 3 ? tit.firstChild.textContent : tit.textContent).trim() : '';
-        [...g.children].forEach(a => { if (nome) a.prepend(el('small', 'cel-kick', nome)); its.push(a); }); });
+        [...g.children].forEach(a => { if (a.matches('.vaga')) return; if (nome) a.prepend(el('small', 'cel-kick', nome)); its.push(a); }); });
       if (gs.length) { fazCar(its, 'Equipe', gs[0].previousElementSibling && gs[0].previousElementSibling.matches('.cr-tit') ? gs[0].previousElementSibling : gs[0], 'equipe');
         painel.querySelectorAll('.nt-corpo > .cr-tit, .nt-corpo > .pen-g').forEach(x => x.remove()); }
     } else if (abaNoite === 'caderno') {
       const ul = painel.querySelector('.cad3 ul'); if (ul) fazCar([...ul.children], 'Caderninho', ul, 'caderno'), ul.remove();
     } else if (abaNoite === 'album') {
       const lv = painel.querySelector('.alb-livro'), sab = painel.querySelector('.album > .sab');
-      if (lv) { const pgs = [...lv.querySelectorAll(':scope > .alb-pg')]; if (sab) pgs.push(sab); fazCar(pgs, 'Álbum', pgs[0], 'album'); }
+      if (lv) { const pgs = [...lv.querySelectorAll(':scope > .alb-pg')]; if (sab) pgs.push(sab);
+        // v88: seletor das páginas do álbum em cima (chips), no lugar do "1 de 5" embaixo
+        const nomes = pgs.map(g => { const h = g.querySelector('h4'); return h ? h.textContent.trim() : 'Página'; });
+        const ch = el('div', 'nm-seg cel-chips alb-chips'); ch.setAttribute('role', 'tablist');
+        ch.innerHTML = nomes.map((t, k) => `<button type="button" role="tab" data-alb="${k}" aria-selected="${k === (carMel._album || 0)}">${esc(t)}</button>`).join('');
+        fazCar(pgs, 'Álbum', pgs[0], 'album');
+        const w = painel.querySelector('.cel-car-album'); if (w) w.before(ch); }
     }
     if (window.VIT) VIT.liga(painel, ehBarraca() ? 'barraca' : 'bodega');
-    for (const [w, k] of carros) CEL.liga(w, { i: Math.min(carMel['_' + k] || 0, w.querySelectorAll('.car-it').length - 1), muda: i => { carMel['_' + k] = i; } });
+    for (const [w, k] of carros) {
+      const ch = k === 'album' ? painel.querySelector('.alb-chips') : null;
+      const marca = i => { if (!ch) return; ch.querySelectorAll('[data-alb]').forEach(b => b.setAttribute('aria-selected', +b.dataset.alb === i)); const b = ch.querySelector(`[data-alb="${i}"]`); if (b) { const r = b.getBoundingClientRect(), q = ch.getBoundingClientRect(); ch.scrollBy({ left: r.left - q.left - (q.width - r.width) / 2, behavior: 'smooth' }); } };
+      const st = CEL.liga(w, { i: Math.min(carMel['_' + k] || 0, w.querySelectorAll('.car-it').length - 1), muda: i => { carMel['_' + k] = i; marca(i); } });
+      if (ch && st) { ch.onclick = ev => { const b = ev.target.closest('[data-alb]'); if (!b) return; ev.stopPropagation(); st.vai(+b.dataset.alb); marca(+b.dataset.alb); }; requestAnimationFrame(() => marca(st.i)); }
+    }
+    // o chip escolhido sempre à vista (Equipe fica no fim da faixa)
+    const chs = painel.querySelector('.cel-chips:not(.alb-chips) [aria-selected=true]');
+    if (chs) requestAnimationFrame(() => { const f = chs.parentElement, r = chs.getBoundingClientRect(), q = f.getBoundingClientRect(); f.scrollLeft += r.left - q.left - (q.width - r.width) / 2; });
     // avisos da noite viram um toast que some sozinho (não empurram a tela; nada rola para baixo)
     const chA = S.dia + '|' + avisos.join('|');
     if (avisos.length && noiteCel.vistos !== chA) {
