@@ -4409,9 +4409,9 @@
       const lv = painel.querySelector('.alb-livro'), sab = painel.querySelector('.album > .sab');
       if (lv) { const pgs = [...lv.querySelectorAll(':scope > .alb-pg')]; if (sab) pgs.push(sab);
         // v88: seletor das páginas do álbum em cima (chips), no lugar do "1 de 5" embaixo
-        const nomes = pgs.map(g => { const h = g.querySelector('h4'); return h ? h.textContent.trim() : 'Página'; });
+        const nomes = pgs.map(g => { const h = g.querySelector('h4'), n = g.querySelector(':scope > header .num'); return (h ? h.textContent.trim() : 'Página') + (n ? ` <small class="num">${n.textContent}</small>` : ''); });
         const ch = el('div', 'nm-seg cel-chips alb-chips'); ch.setAttribute('role', 'tablist');
-        ch.innerHTML = nomes.map((t, k) => `<button type="button" role="tab" data-alb="${k}" aria-selected="${k === (carMel._album || 0)}">${esc(t)}</button>`).join('');
+        ch.innerHTML = nomes.map((t, k) => `<button type="button" role="tab" data-alb="${k}" aria-selected="${k === (carMel._album || 0)}">${t}</button>`).join('');
         fazCar(pgs, 'Álbum', pgs[0], 'album');
         const w = painel.querySelector('.cel-car-album'); if (w) w.before(ch); }
     }

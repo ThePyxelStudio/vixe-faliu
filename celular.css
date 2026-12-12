@@ -995,3 +995,16 @@ html.cel-alta .base{max-height:calc(100dvh - var(--c-hud) - 8px)}
 #caixa .vls{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);justify-items:center;text-align:center}
 .cj-amanha .amb-corpo>*{text-align:center;justify-items:center;align-items:center}
 .cj-amanha .amb-corpo>* *{text-align:center}
+/* v89: títulos das telas da noite mais perto do conteúdo (respiro sim, buraco não) */
+.nt-cel .nt-h h2{margin:0!important}
+.nt-cel .nt-h{margin:0 0 6px!important}
+#painel.nt .nt-album .alb-top{margin:0 0 4px!important}
+.nt-caderno .nt-corpo{gap:6px!important}
+/* card do segundo ponto no Melhorar: cresce com o conteúdo (a vaga rola) e nada encosta na borda de baixo */
+.nm-car .car-it>.hero-ponto{max-height:none!important;height:auto!important;overflow:visible!important;padding-bottom:16px!important}
+.hero-ponto .hp-num{margin:12px 0 4px!important}
+.nm-car .car-it>.hero-ponto{flex:none!important}
+/* álbum: o nome e o contador da página moram no chip; sai o cabeçalho repetido dentro da página */
+.cel-car-album .alb-pg>header{display:none!important}
+.alb-chips small{font:800 11.5px Figtree,sans-serif;opacity:.7;margin-left:4px}
+.alb-chips,.cel-chips{width:100%;max-width:100%;min-width:0;box-sizing:border-box;flex-shrink:0}
