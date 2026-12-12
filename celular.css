@@ -1008,3 +1008,12 @@ html.cel-alta .base{max-height:calc(100dvh - var(--c-hud) - 8px)}
 .cel-car-album .alb-pg>header{display:none!important}
 .alb-chips small{font:800 11.5px Figtree,sans-serif;opacity:.7;margin-left:4px}
 .alb-chips,.cel-chips{width:100%;max-width:100%;min-width:0;box-sizing:border-box;flex-shrink:0}
+/* tutorial na hora, no celular: tudo centrado */
+.ens-card{grid-template-columns:1fr!important;justify-items:center;text-align:center;padding:12px 14px 8px!important}
+.ens-card img{width:48px!important;height:48px!important}
+.ens-card .ens-ok{justify-self:center!important}
+.cel-form{display:grid;justify-items:center;gap:10px;text-align:center;padding:4px 0 8px}
+.cel-form img{width:72px;height:72px;border-radius:50%;background:#f2c230;image-rendering:pixelated;box-shadow:0 0 0 3px #10302b}
+.cel-form p{margin:0;font:500 16px/1.45 Figtree,sans-serif}
+.cj-form .cj-pe{display:grid;grid-template-columns:1fr 1.4fr;gap:10px}
+.fal-form{text-align:center}
