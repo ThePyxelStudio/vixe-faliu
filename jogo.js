@@ -4375,9 +4375,10 @@
   let carMel = {};
   function noiteCel(corpo, fimSemana, pula, PR) {
     const maisOn = abaNoite === 'caderno' || abaNoite === 'album';
-    const dorme = fimSemana ? 'Fechar semana' : pula ? `Pular p/ ${fmtData(S.data + PR.passo, true)}` : 'Próximo dia';
+    const dorme = fimSemana ? 'Domingo' : pula ? 'Pular' : 'Amanhã';
+    const dormeL = fimSemana ? 'Fechar a semana' : pula ? `Pular para ${fmtData(S.data + PR.passo, true)}` : 'Ir para amanhã';
     const nav = NAV_CEL.map(([id, t]) => id === 'prox'
-      ? `<button type="button" class="nv-prox" id="bDorme" aria-label="${esc(dorme)}"><span class="nv-bola">${SVG_PROX}</span><span class="nv-pt">${esc(dorme)}</span></button>`
+      ? `<button type="button" class="nv-prox" id="bDorme" aria-label="${esc(dormeL)}"><span class="nv-bola">${SVG_PROX}</span><span class="nv-pt">${esc(dorme)}</span></button>`
       : `<button type="button" role="tab" ${id === 'mais' ? 'data-mais="1"' : `data-aba="${id}"`} aria-selected="${id === abaNoite || (id === 'mais' && maisOn) || (id === 'melhorar' && abaNoite === 'equipe')}"><span class="nv-i">${svgI(id === 'mais' ? 'caderno' : id)}</span><span>${id === 'mais' && maisOn ? TIT_N[abaNoite][0].split(' ')[0] : t}</span></button>`).join('');
     const chipsEq = abaNoite === 'equipe' ? ((abaMelhorar().match(/<div class="nm-seg cel-chips"[\s\S]*?<\/div>/) || [''])[0]) : '';
     abre(`<div class="nt-cel nt-${abaNoite}">
@@ -4471,7 +4472,7 @@
       if (ev.target.closest('#bDorme') && noiteCel.fofoDia !== S.dia && fofocas().length) {
         ev.stopPropagation(); noiteCel.fofoDia = S.dia;
         const corpoA = noiteCel.corpoA || '';
-        CEL.janela('O que te espera amanhã', `<div class="amb-corpo">${corpoA}</div>`, { cls: 'cj-amanha', pe: `<button type="button" class="prim cj-dorme">${esc($('#bDorme').textContent)}</button>`, clique: e2 => { if (e2.target.closest('.cj-dorme')) { CEL.fechaJanela(); $('#bDorme').click(); } } });
+        CEL.janela('O que te espera amanhã', `<div class="amb-corpo">${corpoA}</div>`, { cls: 'cj-amanha', pe: `<button type="button" class="prim cj-dorme">${esc($('#bDorme').getAttribute('aria-label'))}</button>`, clique: e2 => { if (e2.target.closest('.cj-dorme')) { CEL.fechaJanela(); $('#bDorme').click(); } } });
         return;
       }
       if (ev.target.closest('[data-mais]')) {
