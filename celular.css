@@ -877,3 +877,28 @@ html:not(.cel-exp) .cel-toast{display:none}
 .cel-fol .folheto{overflow-y:auto!important}
 /* puxar a tela para baixo não recarrega o jogo */
 html,body{overscroll-behavior-y:none}
+/* ===== v87 (Gustavo 11/12): rolar com o dedo funciona em toda tela que não cabe; alcinhas puxam para cima e para baixo ===== */
+#painel.nt .nt-cel .nt-corpo{overflow-y:auto!important;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+#painel.nt .nt-cel.nt-bairro .nt-corpo{overflow:hidden!important}
+.cj{max-height:78dvh;transition:transform .25s cubic-bezier(.2,.8,.2,1),max-height .22s}
+.cj.alta{max-height:calc(100dvh - var(--c-hud) - 8px)}
+.cj-c{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+html.cel-alta .base{max-height:calc(100dvh - var(--c-hud) - 8px)}
+.base{-webkit-overflow-scrolling:touch;touch-action:pan-y;transition:max-height .22s}
+/* atacado: a tela tem a altura da tela; a prateleira rola por dentro e a caderneta + "Abrir" ficam sempre à vista */
+#painel.dp-painel>.cabe{height:100%;min-height:0!important}
+#painel.dp-painel .dp-cel{height:100%}
+.dp-cel .dp-c1{-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.dp-cel .dp-cadbar{flex:none}
+/* v87: .mini{height:26px} (regra de imagem) esmagava o bloco do ponto à venda no pop-up */
+.hero-ponto.mini{height:auto!important}
+.cj-bairro .card-b{border:0!important}
+.cj-bairro .hero-ponto.mini{margin:4px 0 0;border-width:2px;box-shadow:3px 4px 0 #1d1a17;border-radius:14px}
+.cj-bairro .hp-num{justify-content:center}
+/* v87: o card do Melhorar cresce com o conteúdo e a vaga do carrossel rola (antes cortava preço e Comprar) */
+.nm-car .car-it{overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+.nm-car .car-it>.nm{height:auto!important;min-height:100%;max-height:none!important;flex:none}
+.nm-car .nm.cordel .nm-foto{flex:1 0 auto}
+/* v87: em todo carrossel do celular a página cresce com o conteúdo e a vaga rola */
+.cel-car .car-it{overflow-y:auto!important;-webkit-overflow-scrolling:touch}
+.cel-car .car-it>*{height:auto!important;max-height:none!important;min-height:100%;flex:none!important}

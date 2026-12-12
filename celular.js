@@ -78,7 +78,31 @@ window.CEL = (() => {
     v.addEventListener('click', ev => { if (ev.target === v || ev.target.closest('.cj-x')) fechaJanela(); else if (op.clique) op.clique(ev); });
     v._fim = op.fim;
     const f = v.querySelector('.cj-x'); if (f) f.focus({ preventScroll: true });
-    return v.querySelector('.cj');
+    const cj = v.querySelector('.cj');
+    // alcinha (Gustavo 11/12): puxar para cima abre a janela até o topo; para baixo volta ou fecha
+    alca(cj, { sobe: () => cj.classList.add('alta'), desce: () => { if (cj.classList.contains('alta')) { cj.classList.remove('alta'); return false; } fechaJanela(); return true; } });
+    return cj;
+  }
+  // alça de arrastar para folhas que sobem de baixo: segue o dedo; soltar decide (para cima = sobe(), para baixo = desce())
+  // desce() devolve true quando a folha vai sumir (anima até embaixo)
+  function alca(folha, op) {
+    let y0 = null, dy = 0, t0 = 0;
+    const borda = y => y - folha.getBoundingClientRect().top < 64;
+    const ini = y => { if (!borda(y)) return false; y0 = y; dy = 0; t0 = performance.now(); folha.style.transition = 'none'; return true; };
+    const mv = y => { if (y0 == null) return; dy = y - y0; folha.style.transform = `translateY(${dy > 0 ? dy : dy / 3}px)`; };
+    const fim = () => {
+      if (y0 == null) return; y0 = null; const rap = Math.abs(dy) > 24 && performance.now() - t0 < 250;
+      folha.style.transition = 'transform .22s cubic-bezier(.2,.8,.2,1), max-height .22s';
+      if (dy < -40 || (rap && dy < 0)) { folha.style.transform = ''; op.sobe && op.sobe(); }
+      else if (dy > Math.min(90, folha.offsetHeight * 0.25) || (rap && dy > 0)) { const some = op.desce && op.desce(); folha.style.transform = some ? `translateY(${folha.offsetHeight}px)` : ''; }
+      else if (Math.abs(dy) < 6 && op.toque) { folha.style.transform = ''; op.toque(); }
+      else folha.style.transform = '';
+      setTimeout(() => { folha.style.transition = ''; folha.style.transform = ''; }, 240);
+    };
+    folha.addEventListener('touchstart', ev => { if (ev.touches.length === 1) ini(ev.touches[0].clientY); }, { passive: true });
+    folha.addEventListener('touchmove', ev => { if (y0 == null) return; ev.preventDefault(); mv(ev.touches[0].clientY); }, { passive: false });
+    folha.addEventListener('touchend', fim); folha.addEventListener('touchcancel', fim);
+    folha.addEventListener('mousedown', ev => { if (!ini(ev.clientY)) return; const m = e => mv(e.clientY), u = () => { removeEventListener('mousemove', m); removeEventListener('mouseup', u); fim(); }; addEventListener('mousemove', m); addEventListener('mouseup', u); });
   }
   function fechaJanela() { if (!jan) return; const v = jan, f = v._fim; jan = null; v.remove(); if (f) f(); }
   addEventListener('keydown', ev => { if (ev.key === 'Escape' && jan) { ev.stopPropagation(); fechaJanela(); } }, true);
@@ -110,5 +134,5 @@ window.CEL = (() => {
     itens.forEach((e, k) => its[k].append(e));
     return c;
   };
-  return { on, muda, toque, html, liga, embrulha, janela, fechaJanela, barras, get janelaAberta() { return !!jan; } };
+  return { on, muda, toque, html, liga, embrulha, janela, fechaJanela, barras, alca, get janelaAberta() { return !!jan; } };
 })();
