@@ -1545,8 +1545,10 @@
   // ensina(k, alvo, titulo, texto): na primeira vez que a coisa acontece, o jogo pausa, só o lugar de tocar fica aceso
   // (com um anel pulsando) e Painho explica em uma ou duas linhas. Tocar no lugar aceso faz a ação e segue o jogo.
   // formulário de playtest (Typeform): o link entra aqui; vazio = nada aparece
-  const FORM_URL = '';
-  const abreForm = de => { if (!FORM_URL) return; META.formAberto = (META.formAberto || 0) + 1; gravaMeta(); window.open(FORM_URL + (FORM_URL.includes('?') ? '&' : '?') + 'de=' + de + '&dia=' + (S ? S.dia : 0), '_blank', 'noopener'); };
+  const FORM_URL = 'https://form.typeform.com/to/c1yGhQ54', FORM_VER = 'v92';
+  const abreForm = de => { if (!FORM_URL) return; META.formAberto = (META.formAberto || 0) + 1; gravaMeta();
+    const q = { dia: S ? S.dia : 0, faliu: de === 'faliu' ? 'sim' : 'nao', versao: FORM_VER, de };
+    window.open(FORM_URL + '#' + Object.entries(q).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'), '_blank', 'noopener'); };
   function pedeForm() {
     if (!FORM_URL || META.formPedido || !S || S.dia !== 2 || fase !== 'noite') return;
     if (document.querySelector('.cj-veu.on') || ensEl) { setTimeout(pedeForm, 1200); return; }
